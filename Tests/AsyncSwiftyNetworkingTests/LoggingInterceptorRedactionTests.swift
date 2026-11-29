@@ -35,7 +35,7 @@ struct LoggingInterceptorRedactionTests {
             "Authorization": "Bearer secret-access-token",
             "Cookie": "session=abc123",
             "x-api-key": "key-123",
-            "Accept": "application/json",
+            "Accept": "application/json"
         ])).joined(separator: "\n")
 
         #expect(!lines.contains("secret-access-token"))
@@ -50,7 +50,7 @@ struct LoggingInterceptorRedactionTests {
         let logger = LoggingInterceptor(level: .verbose)
         let lines = logger.requestLogLines(for: request(headers: [
             LoggingInterceptor.logLevelHeader: "verbose",
-            "Accept": "application/json",
+            "Accept": "application/json"
         ])).joined(separator: "\n")
 
         #expect(!lines.contains(LoggingInterceptor.logLevelHeader))
@@ -76,7 +76,7 @@ struct LoggingInterceptorRedactionTests {
             "mobile": "0123456789",
             "password": "hunter2",
             "nested": ["refreshToken": "rt-999", "keep": "visible"],
-            "items": [["access_token": "at-888"]],
+            "items": [["access_token": "at-888"]]
         ])
         let lines = logger.requestLogLines(
             for: request(headers: ["Content-Type": "application/json"], body: body)

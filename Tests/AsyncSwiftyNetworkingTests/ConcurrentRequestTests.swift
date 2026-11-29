@@ -19,9 +19,9 @@ struct ConcurrentRequestTests {
             let pathComponents = request.url?.pathComponents ?? []
             let id = pathComponents.last ?? "0"
 
-            return ("""
+            return (Data("""
                 {"id": \(id), "name": "User \(id)", "email": "user\(id)@test.com"}
-                """.data(using: .utf8)!,
+                """.utf8),
                 HTTPURLResponse(url: request.url!,
                               statusCode: 200,
                               httpVersion: nil,

@@ -56,7 +56,11 @@ public protocol NetworkClient: Sendable {
     ///   - baseUrl: The base URL for the API.
     ///   - pagination: The pagination parameters.
     /// - Returns: A paginated response containing the decoded items.
-    func requestPaginated<T: Decodable>(_ endpoint: Endpoint, baseUrl: String, pagination: PaginationParams) async throws -> PaginatedResponse<T>
+    func requestPaginated<T: Decodable>(
+        _ endpoint: Endpoint,
+        baseUrl: String,
+        pagination: PaginationParams
+    ) async throws -> PaginatedResponse<T>
 
     /// Uploads files with multipart/form-data.
     /// - Parameters:
@@ -93,10 +97,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     private let retryExecutor = RetryExecutor()
 
     // Internal properties for convenience extensions
-    internal let _baseURL: String?
-    internal let _hasLoggingInterceptor: Bool
-    internal let _hasAuthInterceptor: Bool
-    internal let _hasRefreshInterceptor: Bool
+    internal let storedBaseURL: String?
+    internal let storedHasLoggingInterceptor: Bool
+    internal let storedHasAuthInterceptor: Bool
+    internal let storedHasRefreshInterceptor: Bool
 
     /// Shared decoder to avoid recreating it multiple times.
     public static let defaultDecoder: JSONDecoder = {
@@ -133,10 +137,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.decoder = decoder
         self.requestInterceptors = requestInterceptors
         self.responseInterceptors = responseInterceptors
-        self._baseURL = nil
-        self._hasLoggingInterceptor = false
-        self._hasAuthInterceptor = false
-        self._hasRefreshInterceptor = false
+        self.storedBaseURL = nil
+        self.storedHasLoggingInterceptor = false
+        self.storedHasAuthInterceptor = false
+        self.storedHasRefreshInterceptor = false
     }
 
     /// Internal initializer with full configuration for convenience factory methods.
@@ -156,10 +160,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.decoder = decoder
         self.requestInterceptors = requestInterceptors
         self.responseInterceptors = responseInterceptors
-        self._baseURL = baseURL
-        self._hasLoggingInterceptor = hasLoggingInterceptor
-        self._hasAuthInterceptor = hasAuthInterceptor
-        self._hasRefreshInterceptor = hasRefreshInterceptor
+        self.storedBaseURL = baseURL
+        self.storedHasLoggingInterceptor = hasLoggingInterceptor
+        self.storedHasAuthInterceptor = hasAuthInterceptor
+        self.storedHasRefreshInterceptor = hasRefreshInterceptor
     }
 
     /// Convenience initializer with common interceptors.
@@ -206,7 +210,11 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     // MARK: - Paginated Request
 
-    public func requestPaginated<T: Decodable>(_ endpoint: Endpoint, baseUrl: String, pagination: PaginationParams) async throws -> PaginatedResponse<T> {
+    public func requestPaginated<T: Decodable>(
+        _ endpoint: Endpoint,
+        baseUrl: String,
+        pagination: PaginationParams
+    ) async throws -> PaginatedResponse<T> {
         var request = try buildRequest(for: endpoint, baseUrl: baseUrl)
 
         // Append pagination query items
@@ -291,7 +299,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     /// Maximum number of retry attempts for token refresh
     private static let maxTokenRefreshRetries = 1
 
-    private func perform<T: HTTPResponseDecodable>(_ request: URLRequest, tokenRefreshRetryCount: Int = 0) async throws -> NetworkResult<T> {
+    private func perform<T: HTTPResponseDecodable>(
+        _ request: URLRequest,
+        tokenRefreshRetryCount: Int = 0
+    ) async throws -> NetworkResult<T> {
         let startTime = Date()
 
         // Apply request interceptors
@@ -363,8 +374,9 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         do {
             var decodedResponse: T
 
-            if T.self == RawDataResponse.self {
-                decodedResponse = RawDataResponse(data: interceptedData, statusCode: httpResponse.statusCode) as! T
+            if T.self == RawDataResponse.self,
+               let raw = RawDataResponse(data: interceptedData, statusCode: httpResponse.statusCode) as? T {
+                decodedResponse = raw
             } else {
                 decodedResponse = try decoder.decode(T.self, from: interceptedData)
                 decodedResponse.statusCode = httpResponse.statusCode

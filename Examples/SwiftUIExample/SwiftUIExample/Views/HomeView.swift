@@ -181,7 +181,7 @@ struct HeroHeaderView: View {
             AsyncImage(url: movie.posterURL) { image in
                 image
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .scaledToFill()
             } placeholder: {
                 Rectangle().fill(Color.gray.opacity(0.3))
             }
@@ -210,7 +210,7 @@ struct HeroHeaderView: View {
                 .fontWeight(.semibold)
 
                 HStack(spacing: 20) {
-                    Button(action: {}) {
+                    Button {} label: {
                         VStack(spacing: 4) {
                             Image(systemName: "plus")
                             Text("My List").font(.caption2)
@@ -218,7 +218,7 @@ struct HeroHeaderView: View {
                     }
                     .foregroundColor(.white)
 
-                    Button(action: {}) {
+                    Button {} label: {
                         HStack {
                             Image(systemName: "play.fill")
                             Text("Play")
@@ -231,7 +231,7 @@ struct HeroHeaderView: View {
                         .cornerRadius(4)
                     }
 
-                    Button(action: {}) {
+                    Button {} label: {
                         VStack(spacing: 4) {
                             Image(systemName: "info.circle")
                             Text("Info").font(.caption2)
@@ -254,7 +254,7 @@ struct MoviePoster: View {
         AsyncImage(url: movie.posterURL) { image in
             image
                 .resizable()
-                .aspectRatio(contentMode: .fill)
+                .scaledToFill()
         } placeholder: {
             Rectangle()
                 .fill(Color(.systemGray6))

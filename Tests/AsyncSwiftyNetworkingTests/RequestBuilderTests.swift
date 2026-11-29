@@ -111,7 +111,7 @@ final class RequestBuilderTests: XCTestCase {
 
     func testRawDataBody() throws {
         // Given
-        let rawData = "raw content".data(using: .utf8)!
+        let rawData = Data("raw content".utf8)
 
         // When
         let builder = RequestBuilder.post("/upload")
@@ -164,7 +164,7 @@ final class RequestBuilderTests: XCTestCase {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"John\", \"email\": \"john@test.com\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"John\", \"email\": \"john@test.com\"}".utf8), response)
         }
 
         // When

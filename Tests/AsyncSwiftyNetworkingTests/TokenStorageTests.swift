@@ -252,10 +252,11 @@ struct RetryPolicyTests {
     @Test("RetryPolicy is Equatable")
     func testRetryPolicyEquatable() {
         #expect(RetryPolicy.none == RetryPolicy.none)
-        #expect(RetryPolicy.exponentialBackoff(maxRetries: 3, baseDelay: 1.0) == RetryPolicy.exponentialBackoff(maxRetries: 3, baseDelay: 1.0))
+        let threeRetries = RetryPolicy.exponentialBackoff(maxRetries: 3, baseDelay: 1.0)
+        #expect(threeRetries == RetryPolicy.exponentialBackoff(maxRetries: 3, baseDelay: 1.0))
         #expect(RetryPolicy.fixed(maxRetries: 2, delay: 5.0) == RetryPolicy.fixed(maxRetries: 2, delay: 5.0))
 
         #expect(RetryPolicy.none != RetryPolicy.fixed(maxRetries: 1, delay: 1.0))
-        #expect(RetryPolicy.exponentialBackoff(maxRetries: 3, baseDelay: 1.0) != RetryPolicy.exponentialBackoff(maxRetries: 5, baseDelay: 1.0))
+        #expect(threeRetries != RetryPolicy.exponentialBackoff(maxRetries: 5, baseDelay: 1.0))
     }
 }

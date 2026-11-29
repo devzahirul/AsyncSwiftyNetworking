@@ -20,7 +20,7 @@ struct TimeoutTests {
         )
 
         mockSession.requestHandler = { request in
-            return ("{}".data(using: .utf8)!, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            return (Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
 
         // When
@@ -50,7 +50,7 @@ struct TimeoutTests {
         )
 
         mockSession.requestHandler = { request in
-            return ("{}".data(using: .utf8)!, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            return (Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
 
         // When

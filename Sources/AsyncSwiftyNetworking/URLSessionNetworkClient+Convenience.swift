@@ -8,22 +8,22 @@ public extension URLSessionNetworkClient {
 
     /// The configured base URL, if any
     var baseURL: String? {
-        _baseURL
+        storedBaseURL
     }
 
     /// Whether this client has a logging interceptor configured
     var hasLoggingInterceptor: Bool {
-        _hasLoggingInterceptor
+        storedHasLoggingInterceptor
     }
 
     /// Whether this client has an auth interceptor configured
     var hasAuthInterceptor: Bool {
-        _hasAuthInterceptor
+        storedHasAuthInterceptor
     }
 
     /// Whether this client has a refresh token interceptor configured
     var hasRefreshInterceptor: Bool {
-        _hasRefreshInterceptor
+        storedHasRefreshInterceptor
     }
 
     // MARK: - Quick Setup Factory Methods
@@ -142,7 +142,7 @@ public extension URLSessionNetworkClient {
     /// - Parameter endpoint: The endpoint to request
     /// - Returns: The decoded response
     func request<T: HTTPResponseDecodable>(_ endpoint: Endpoint) async throws -> T {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         return try await request(endpoint, baseUrl: baseURL)
@@ -168,7 +168,7 @@ public extension URLSessionNetworkClient {
     ///   - pagination: The pagination parameters
     /// - Returns: A paginated response containing the decoded items
     func requestPaginated<T: Decodable>(_ endpoint: Endpoint, pagination: PaginationParams) async throws -> PaginatedResponse<T> {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         return try await requestPaginated(endpoint, baseUrl: baseURL, pagination: pagination)
@@ -180,7 +180,7 @@ public extension URLSessionNetworkClient {
     ///   - formData: The multipart form data
     /// - Returns: The decoded response
     func upload<T: HTTPResponseDecodable>(_ endpoint: Endpoint, formData: MultipartFormData) async throws -> T {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         return try await upload(endpoint, baseUrl: baseURL, formData: formData)
@@ -189,7 +189,7 @@ public extension URLSessionNetworkClient {
     /// Performs a request expecting no response body (for 204 No Content, etc.)
     /// - Parameter endpoint: The endpoint to request
     func requestVoid(_ endpoint: Endpoint) async throws {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         let _: VoidResponse = try await request(endpoint, baseUrl: baseURL)
@@ -199,7 +199,7 @@ public extension URLSessionNetworkClient {
     /// - Parameter endpoint: The endpoint to request
     /// - Returns: The raw response data
     func requestData(_ endpoint: Endpoint) async throws -> Data {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         let response: RawDataResponse = try await request(endpoint, baseUrl: baseURL)

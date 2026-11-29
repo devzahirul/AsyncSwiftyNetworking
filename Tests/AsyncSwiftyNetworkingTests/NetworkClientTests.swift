@@ -63,7 +63,7 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{}".data(using: .utf8)!, response)
+            return (Data("{}".utf8), response)
         }
 
         let client = URLSessionNetworkClient(session: mockSession)
@@ -89,7 +89,7 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"Test\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"Test\"}".utf8), response)
         }
 
         let client = URLSessionNetworkClient(session: mockSession)
@@ -169,7 +169,7 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: ["Retry-After": "60"]
             )!
-            return ("{}".data(using: .utf8)!, response)
+            return (Data("{}".utf8), response)
         }
 
         let client = URLSessionNetworkClient(session: mockSession)
@@ -251,7 +251,7 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"Test\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"Test\"}".utf8), response)
         }
 
         let interceptor1 = MockRequestInterceptor()
@@ -296,13 +296,13 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"Original\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"Original\"}".utf8), response)
         }
 
         let responseInterceptor = MockResponseInterceptor()
         responseInterceptor.interceptHandler = { response, data in
             // Replace the response with different data
-            return "{\"id\": 2, \"name\": \"Modified\"}".data(using: .utf8)!
+            return Data("{\"id\": 2, \"name\": \"Modified\"}".utf8)
         }
 
         let client = URLSessionNetworkClient(
@@ -332,7 +332,7 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"Test\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"Test\"}".utf8), response)
         }
 
         let config = NetworkConfiguration(timeoutInterval: 15)
@@ -357,7 +357,7 @@ struct NetworkClientTests {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"Test\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"Test\"}".utf8), response)
         }
 
         let config = NetworkConfiguration(cachePolicy: .returnCacheDataElseLoad)

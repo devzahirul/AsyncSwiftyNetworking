@@ -38,74 +38,74 @@ final class DIResolutionTests: XCTestCase {
     }
 
     func testFactoryCanResolveAnotherFactory() {
-        let di = DI()
-        di.register(Storage.self) { Storage() }
-        di.register(Repository.self) { Repository(storage: di.resolve(Storage.self)) }
+        let container = DI()
+        container.register(Storage.self) { Storage() }
+        container.register(Repository.self) { Repository(storage: container.resolve(Storage.self)) }
 
         assertFinishes("nested factory resolution") {
-            _ = di.resolve(Repository.self)
+            _ = container.resolve(Repository.self)
         }
     }
 
     func testFactoryCanResolveASingleton() {
-        let di = DI()
+        let container = DI()
         let storage = Storage()
-        di.registerSingleton(Storage.self, instance: storage)
-        di.register(Repository.self) { Repository(storage: di.resolve(Storage.self)) }
+        container.registerSingleton(Storage.self, instance: storage)
+        container.register(Repository.self) { Repository(storage: container.resolve(Storage.self)) }
 
         var resolved: Repository?
         assertFinishes("factory resolving a singleton") {
-            resolved = di.resolve(Repository.self)
+            resolved = container.resolve(Repository.self)
         }
         XCTAssertTrue(resolved?.storage === storage)
     }
 
     func testThreeLevelDependencyChain() {
-        let di = DI()
-        di.register(Storage.self) { Storage() }
-        di.register(Repository.self) { Repository(storage: di.resolve(Storage.self)) }
-        di.register(Service.self) { Service(repository: di.resolve(Repository.self)) }
+        let container = DI()
+        container.register(Storage.self) { Storage() }
+        container.register(Repository.self) { Repository(storage: container.resolve(Storage.self)) }
+        container.register(Service.self) { Service(repository: container.resolve(Repository.self)) }
 
         assertFinishes("three-level chain") {
-            _ = di.resolve(Service.self)
+            _ = container.resolve(Service.self)
         }
     }
 
     func testTryResolveWithNestedFactory() {
-        let di = DI()
-        di.register(Storage.self) { Storage() }
-        di.register(Repository.self) { Repository(storage: di.resolve(Storage.self)) }
+        let container = DI()
+        container.register(Storage.self) { Storage() }
+        container.register(Repository.self) { Repository(storage: container.resolve(Storage.self)) }
 
         var resolved: Repository?
         assertFinishes("nested tryResolve") {
-            resolved = di.tryResolve(Repository.self)
+            resolved = container.tryResolve(Repository.self)
         }
         XCTAssertNotNil(resolved)
     }
 
     func testViewModelFactoryCanResolveDependencies() {
-        let di = DI()
-        di.register(Storage.self) { Storage() }
-        di.register(Repository.self) { Repository(storage: di.resolve(Storage.self)) }
-        di.register(Service.self) { Service(repository: di.resolve(Repository.self)) }
+        let container = DI()
+        container.register(Storage.self) { Storage() }
+        container.register(Repository.self) { Repository(storage: container.resolve(Storage.self)) }
+        container.register(Service.self) { Service(repository: container.resolve(Repository.self)) }
 
         assertFinishes("view model factory resolving dependencies") {
-            _ = di.viewModel(ScreenViewModel.self) { ScreenViewModel(service: di.resolve(Service.self)) }
-            _ = di.viewModel(key: "screen-1") { ScreenViewModel(service: di.resolve(Service.self)) }
+            _ = container.viewModel(ScreenViewModel.self) { ScreenViewModel(service: container.resolve(Service.self)) }
+            _ = container.viewModel(key: "screen-1") { ScreenViewModel(service: container.resolve(Service.self)) }
         }
     }
 
     func testViewModelIsCreatedOnceForConcurrentCallers() {
-        let di = DI()
-        di.register(Storage.self) { Storage() }
-        di.register(Repository.self) { Repository(storage: di.resolve(Storage.self)) }
-        di.register(Service.self) { Service(repository: di.resolve(Repository.self)) }
+        let container = DI()
+        container.register(Storage.self) { Storage() }
+        container.register(Repository.self) { Repository(storage: container.resolve(Storage.self)) }
+        container.register(Service.self) { Service(repository: container.resolve(Repository.self)) }
 
         let lock = NSLock()
         var instances: [ObjectIdentifier] = []
         assertFinishes("concurrent view model creation") {
             DispatchQueue.concurrentPerform(iterations: 32) { _ in
-                let vm = di.viewModel(key: "shared") { ScreenViewModel(service: di.resolve(Service.self)) }
+                let vm = container.viewModel(key: "shared") { ScreenViewModel(service: container.resolve(Service.self)) }
                 lock.lock()
                 instances.append(ObjectIdentifier(vm))
                 lock.unlock()
@@ -116,9 +116,9 @@ final class DIResolutionTests: XCTestCase {
     }
 
     func testFactoriesStillCreateNewInstances() {
-        let di = DI()
-        di.register(Storage.self) { Storage() }
-        XCTAssertFalse(di.resolve(Storage.self) === di.resolve(Storage.self))
+        let container = DI()
+        container.register(Storage.self) { Storage() }
+        XCTAssertFalse(container.resolve(Storage.self) === container.resolve(Storage.self))
     }
 
     /// Regression test for the race the Thread Sanitizer CI job found in the generic services'
@@ -138,7 +138,7 @@ final class DIResolutionTests: XCTestCase {
     }
 
     func testUnregisteredTypeResolvesToNil() {
-        let di = DI()
-        XCTAssertNil(di.tryResolve(Storage.self))
+        let container = DI()
+        XCTAssertNil(container.tryResolve(Storage.self))
     }
 }

@@ -84,10 +84,10 @@ struct RefreshConcurrencyTests {
         let server = StubServer(validToken: "fresh", unauthorizedDelaysMilliseconds: ["/a": 10, "/b": 150, "/c": 300])
         let client = makeClient(server: server, storage: storage, handler: handler)
 
-        async let a: TestUserResponse = client.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
-        async let b: TestUserResponse = client.request(RequestBuilder.get("/b"), baseUrl: "https://api.test.com")
-        async let c: TestUserResponse = client.request(RequestBuilder.get("/c"), baseUrl: "https://api.test.com")
-        let results = try await [a, b, c]
+        async let first: TestUserResponse = client.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
+        async let second: TestUserResponse = client.request(RequestBuilder.get("/b"), baseUrl: "https://api.test.com")
+        async let third: TestUserResponse = client.request(RequestBuilder.get("/c"), baseUrl: "https://api.test.com")
+        let results = try await [first, second, third]
 
         #expect(results.map(\.id) == [1, 1, 1])
         #expect(handler.refreshCount == 1)
@@ -101,10 +101,10 @@ struct RefreshConcurrencyTests {
         let server = StubServer(validToken: "fresh", unauthorizedDelaysMilliseconds: ["/a": 5, "/b": 20, "/c": 40])
         let client = makeClient(server: server, storage: storage, handler: handler)
 
-        async let a: TestUserResponse = client.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
-        async let b: TestUserResponse = client.request(RequestBuilder.get("/b"), baseUrl: "https://api.test.com")
-        async let c: TestUserResponse = client.request(RequestBuilder.get("/c"), baseUrl: "https://api.test.com")
-        _ = try await [a, b, c]
+        async let first: TestUserResponse = client.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
+        async let second: TestUserResponse = client.request(RequestBuilder.get("/b"), baseUrl: "https://api.test.com")
+        async let third: TestUserResponse = client.request(RequestBuilder.get("/c"), baseUrl: "https://api.test.com")
+        _ = try await [first, second, third]
 
         #expect(handler.refreshCount == 1)
     }

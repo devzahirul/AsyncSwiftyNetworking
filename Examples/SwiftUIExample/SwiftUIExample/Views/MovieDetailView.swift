@@ -79,7 +79,7 @@ struct MovieDetailContent: View {
                 AsyncImage(url: movie.backdropURL) { image in
                     image
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .scaledToFill()
                 } placeholder: {
                     Rectangle()
                         .fill(Color.gray.opacity(0.3))
@@ -171,7 +171,7 @@ struct MovieDetailContent: View {
                             AsyncImage(url: URL(string: "https://image.tmdb.org/t/p/w200\(collection.posterPath ?? "")")) { image in
                                 image
                                     .resizable()
-                                    .aspectRatio(contentMode: .fill)
+                                    .scaledToFill()
                             } placeholder: {
                                 Rectangle()
                                     .fill(Color.gray.opacity(0.3))
@@ -218,7 +218,7 @@ struct TrailerThumbnail: View {
             AsyncImage(url: video.thumbnailURL) { image in
                 image
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .scaledToFill()
             } placeholder: {
                 Rectangle()
                     .fill(Color.gray.opacity(0.3))

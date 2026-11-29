@@ -42,7 +42,7 @@ public final class KeychainTokenStorage: TokenStorage, @unchecked Sendable {
             // Delete any existing item first
             deleteToken()
 
-            guard let data = token.data(using: .utf8) else { return false }
+            let data = Data(token.utf8)
 
             var query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,

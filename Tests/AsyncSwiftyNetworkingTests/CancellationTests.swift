@@ -14,7 +14,7 @@ struct CancellationTests {
         mockSession.requestHandler = { _ in
             try await Task.sleep(nanoseconds: 100_000_000) // 100ms
             let json = "{\"id\": 1, \"name\": \"Test\"}"
-            return (json.data(using: .utf8)!, HTTPURLResponse(url: URL(string: "http://test.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            return (Data(json.utf8), HTTPURLResponse(url: URL(string: "http://test.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
 
         // Register mock client with base URL

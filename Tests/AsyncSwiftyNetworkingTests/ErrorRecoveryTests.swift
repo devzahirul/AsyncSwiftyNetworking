@@ -42,7 +42,10 @@ final class ErrorRecoveryTests: XCTestCase {
 
         // Then
         XCTAssertFalse(message.isEmpty)
-        XCTAssertTrue(message.lowercased().contains("login") || message.lowercased().contains("sign in") || message.lowercased().contains("session"))
+        let lowercased = message.lowercased()
+        XCTAssertTrue(
+            lowercased.contains("login") || lowercased.contains("sign in") || lowercased.contains("session")
+        )
     }
 
     func testServerErrorUserMessage() {

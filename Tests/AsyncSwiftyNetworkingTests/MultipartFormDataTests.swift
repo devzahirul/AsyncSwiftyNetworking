@@ -76,7 +76,7 @@ struct MultipartFormDataTests {
     func testAddFile() {
         let formData = MultipartFormData(boundary: "test-boundary")
         let fileData = MultipartFormData.FileData(
-            data: "file content".data(using: .utf8)!,
+            data: Data("file content".utf8),
             name: "avatar",
             fileName: "photo.jpg",
             mimeType: "image/jpeg"
@@ -97,13 +97,13 @@ struct MultipartFormDataTests {
         let formData = MultipartFormData(boundary: "test-boundary")
         let files = [
             MultipartFormData.FileData(
-                data: "file1".data(using: .utf8)!,
+                data: Data("file1".utf8),
                 name: "files",
                 fileName: "doc1.pdf",
                 mimeType: "application/pdf"
             ),
             MultipartFormData.FileData(
-                data: "file2".data(using: .utf8)!,
+                data: Data("file2".utf8),
                 name: "files",
                 fileName: "doc2.pdf",
                 mimeType: "application/pdf"
@@ -127,7 +127,7 @@ struct MultipartFormDataTests {
         let formData = MultipartFormData(boundary: "test-boundary")
         formData.addTextField(name: "title", value: "My Upload")
         formData.addFile(MultipartFormData.FileData(
-            data: "binary data".data(using: .utf8)!,
+            data: Data("binary data".utf8),
             name: "file",
             fileName: "test.bin",
             mimeType: "application/octet-stream"
@@ -151,7 +151,7 @@ struct MultipartFormDataTests {
 
     @Test("FileData initialization")
     func testFileDataInit() {
-        let data = "test".data(using: .utf8)!
+        let data = Data("test".utf8)
         let fileData = MultipartFormData.FileData(
             data: data,
             name: "file",

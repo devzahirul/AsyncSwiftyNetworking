@@ -77,7 +77,7 @@ struct InterceptorTests {
         let interceptor = LoggingInterceptor(level: .verbose)
         var originalRequest = URLRequest(url: URL(string: "https://api.test.com")!)
         originalRequest.httpMethod = "POST"
-        originalRequest.httpBody = "test".data(using: .utf8)
+        originalRequest.httpBody = Data("test".utf8)
 
         let result = try await interceptor.intercept(originalRequest)
 
@@ -94,7 +94,7 @@ struct InterceptorTests {
             httpVersion: "HTTP/1.1",
             headerFields: nil
         )!
-        let originalData = "test data".data(using: .utf8)!
+        let originalData = Data("test data".utf8)
 
         let result = try await interceptor.intercept(response, data: originalData)
 
@@ -117,7 +117,7 @@ struct InterceptorTests {
             httpVersion: "HTTP/1.1",
             headerFields: nil
         )!
-        let data = "test".data(using: .utf8)!
+        let data = Data("test".utf8)
         _ = try await responseInterceptor.intercept(response, data: data)
 
         #expect(requestInterceptor.interceptedRequests.count == 1)

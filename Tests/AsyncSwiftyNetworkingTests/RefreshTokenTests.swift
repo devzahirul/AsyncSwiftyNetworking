@@ -72,7 +72,7 @@ struct RefreshTokenInterceptorTests {
             headerFields: nil
         )!
 
-        let originalData = "success".data(using: .utf8)!
+        let originalData = Data("success".utf8)
         let result = try await interceptor.intercept(response, data: originalData)
 
         #expect(result == originalData)
@@ -177,7 +177,7 @@ struct RefreshTokenInterceptorTests {
                     httpVersion: "HTTP/1.1",
                     headerFields: nil
                 )!
-                return ("{}".data(using: .utf8)!, response)
+                return (Data("{}".utf8), response)
             } else {
                 // Retry request: return success
                 let response = HTTPURLResponse(
@@ -186,7 +186,7 @@ struct RefreshTokenInterceptorTests {
                     httpVersion: "HTTP/1.1",
                     headerFields: nil
                 )!
-                return ("{\"id\": 1, \"name\": \"Test User\"}".data(using: .utf8)!, response)
+                return (Data("{\"id\": 1, \"name\": \"Test User\"}".utf8), response)
             }
         }
 

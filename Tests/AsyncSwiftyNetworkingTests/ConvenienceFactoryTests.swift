@@ -76,7 +76,7 @@ final class ConvenienceFactoryTests: XCTestCase {
                 httpVersion: "HTTP/1.1",
                 headerFields: nil
             )!
-            return ("{\"id\": 1, \"name\": \"Test\", \"email\": \"test@test.com\"}".data(using: .utf8)!, response)
+            return (Data("{\"id\": 1, \"name\": \"Test\", \"email\": \"test@test.com\"}".utf8), response)
         }
 
         let client = URLSessionNetworkClient.quick(
