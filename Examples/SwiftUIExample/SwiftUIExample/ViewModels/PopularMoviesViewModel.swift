@@ -80,7 +80,6 @@ final class PopularMoviesViewModel: ObservableObject, DefaultInitializable {
         // Determine Endpoint
         let endpointPath: String
         var queryItems: [String: String] = [
-            "api_key": "YOUR_API_KEY", // Ideally injected or Config
             "language": "en-US",
             "page": "\(page)"
         ]

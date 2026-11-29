@@ -5,9 +5,20 @@ import AsyncSwiftyNetworking
 
 enum AppDI {
     
-    // TMDB Bearer Token
-    static let tmdbBearerToken = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJjM2ZkM2Y3Mzc4OTFkYTE3YWZiOTY5NzA5MDE0YWQ1MSIsIm5iZiI6MTY4MDA2MjkzMi4zODYsInN1YiI6IjY0MjNiOWQ0YWFlYzcxMDBmMmIzMTdlOCIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.PM7Zpey8aw8oI2nmp8bT8z8yLEJB1-Ju4wbnflQc534"
-    
+    /// TMDB API read-access token.
+    ///
+    /// Never commit this value. Provide it through the `TMDB_BEARER_TOKEN` environment
+    /// variable: in Xcode choose Product > Scheme > Edit Scheme > Run > Arguments and add it
+    /// under Environment Variables. Keep the scheme unshared so it stays in the gitignored
+    /// `xcuserdata/` folder.
+    static var tmdbBearerToken: String {
+        let token = ProcessInfo.processInfo.environment["TMDB_BEARER_TOKEN"] ?? ""
+        if token.isEmpty {
+            print("⚠️ TMDB_BEARER_TOKEN is not set. TMDB requests will fail with 401. See Examples/SwiftUIExample/README.md.")
+        }
+        return token
+    }
+
     static func configure() {
         DI.configure { di in
             // Base URL
@@ -49,7 +60,9 @@ class TMDBAuthInterceptor: RequestInterceptor {
     
     func intercept(_ request: URLRequest) async throws -> URLRequest {
         var req = request
-        req.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
+        if !bearerToken.isEmpty {
+            req.setValue("Bearer \(bearerToken)", forHTTPHeaderField: "Authorization")
+        }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return req
     }
