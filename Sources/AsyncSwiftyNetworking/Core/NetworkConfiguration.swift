@@ -5,16 +5,16 @@ import Foundation
 /// Centralized configuration for network behavior.
 /// Allows customization of timeouts, retry policies, and caching strategies.
 public struct NetworkConfiguration: Sendable {
-    
+
     /// The timeout interval for requests.
     public let timeoutInterval: TimeInterval
-    
+
     /// The retry policy for failed requests.
     public let retryPolicy: RetryPolicy
-    
+
     /// The cache policy for requests.
     public let cachePolicy: URLRequest.CachePolicy
-    
+
     /// Creates a new network configuration.
     /// - Parameters:
     ///   - timeoutInterval: The timeout interval in seconds. Default is 30.
@@ -29,10 +29,10 @@ public struct NetworkConfiguration: Sendable {
         self.retryPolicy = retryPolicy
         self.cachePolicy = cachePolicy
     }
-    
+
     /// The default configuration with sensible defaults.
     public static let `default` = NetworkConfiguration()
-    
+
     /// A configuration optimized for mobile networks with retry support.
     public static let mobile = NetworkConfiguration(
         timeoutInterval: 60,
@@ -47,19 +47,19 @@ public struct NetworkConfiguration: Sendable {
 public enum RetryPolicy: Sendable, Equatable {
     /// No retry attempts will be made.
     case none
-    
+
     /// Retry with exponential backoff.
     /// - Parameters:
     ///   - maxRetries: Maximum number of retry attempts.
     ///   - baseDelay: The base delay in seconds (doubles with each retry).
     case exponentialBackoff(maxRetries: Int, baseDelay: TimeInterval)
-    
+
     /// Retry with a fixed delay between attempts.
     /// - Parameters:
     ///   - maxRetries: Maximum number of retry attempts.
     ///   - delay: The fixed delay between retries in seconds.
     case fixed(maxRetries: Int, delay: TimeInterval)
-    
+
     /// The maximum number of retries for this policy.
     public var maxRetries: Int {
         switch self {
@@ -71,7 +71,7 @@ public enum RetryPolicy: Sendable, Equatable {
             return maxRetries
         }
     }
-    
+
     /// Calculates the delay for a given attempt.
     /// - Parameter attempt: The current attempt number (0-indexed).
     /// - Returns: The delay in seconds before the next retry.
@@ -85,13 +85,13 @@ public enum RetryPolicy: Sendable, Equatable {
             return delay
         }
     }
-    
+
     /// Determines if a retry should be attempted based on the error.
     /// - Parameter error: The error that occurred.
     /// - Returns: `true` if the request should be retried.
     public func shouldRetry(for error: Error) -> Bool {
         guard self != .none else { return false }
-        
+
         // Check for retryable URL errors
         if let urlError = error as? URLError {
             switch urlError.code {
@@ -101,7 +101,7 @@ public enum RetryPolicy: Sendable, Equatable {
                 return false
             }
         }
-        
+
         // Check for server errors (5xx) that are retryable
         if let networkError = error as? NetworkError {
             switch networkError {
@@ -113,7 +113,7 @@ public enum RetryPolicy: Sendable, Equatable {
                 return false
             }
         }
-        
+
         return false
     }
 }
@@ -122,7 +122,7 @@ public enum RetryPolicy: Sendable, Equatable {
 
 /// Helper actor to execute retry logic with proper concurrency.
 actor RetryExecutor {
-    
+
     /// Executes an operation with retry logic based on the given policy.
     /// - Parameters:
     ///   - policy: The retry policy to use.
@@ -133,24 +133,24 @@ actor RetryExecutor {
         operation: @escaping () async throws -> T
     ) async throws -> T {
         var lastError: Error?
-        
+
         for attempt in 0...policy.maxRetries {
             do {
                 return try await operation()
             } catch {
                 lastError = error
-                
+
                 // Check if we should retry
                 guard attempt < policy.maxRetries && policy.shouldRetry(for: error) else {
                     throw error
                 }
-                
+
                 // Wait before retrying
                 let delay = policy.delay(for: attempt)
                 try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
         }
-        
+
         throw lastError ?? NetworkError.retryExhausted(attempts: policy.maxRetries)
     }
 }

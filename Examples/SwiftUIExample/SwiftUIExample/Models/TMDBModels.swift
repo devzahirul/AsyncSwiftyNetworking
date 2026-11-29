@@ -28,31 +28,31 @@ struct Movie: Decodable, Identifiable, Sendable {
     let video: Bool?
     let voteAverage: Double?
     let voteCount: Int?
-    
+
     var posterURL: URL? {
         guard let path = posterPath else { return nil }
         return URL(string: "https://image.tmdb.org/t/p/w780\(path)")
     }
-    
+
     var backdropURL: URL? {
         guard let path = backdropPath else { return nil }
         return URL(string: "https://image.tmdb.org/t/p/original\(path)")
     }
-    
+
     // MARK: - UI Helpers
-    
+
     var displayTitle: String {
         title ?? originalTitle ?? "Unknown Title"
     }
-    
+
     var displayOverview: String {
          overview ?? "No overview available."
     }
-    
+
     var displayVoteAverage: Double {
         voteAverage ?? 0.0
     }
-    
+
     var displayReleaseDate: String? {
         releaseDate
     }
@@ -85,28 +85,28 @@ struct MovieDetail: Decodable, HTTPResponseDecodable, Sendable {
     let video: Bool
     let voteAverage: Double
     let voteCount: Int
-    
+
     var posterURL: URL? {
         guard let path = posterPath else { return nil }
         return URL(string: "https://image.tmdb.org/t/p/w500\(path)")
     }
-    
+
     var backdropURL: URL? {
         guard let path = backdropPath else { return nil }
         return URL(string: "https://image.tmdb.org/t/p/w780\(path)")
     }
-    
+
     var formattedRuntime: String {
         guard let runtime = runtime else { return "N/A" }
         let hours = runtime / 60
         let minutes = runtime % 60
         return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
     }
-    
+
     var formattedBudget: String {
         budget > 0 ? "$\(budget / 1_000_000)M" : "N/A"
     }
-    
+
     var formattedRevenue: String {
         revenue > 0 ? "$\(revenue / 1_000_000)M" : "N/A"
     }
@@ -156,18 +156,17 @@ struct Video: Decodable, Identifiable, Sendable {
     let type: String
     let official: Bool
     let publishedAt: String
-    
+
     var youtubeURL: URL? {
         guard site == "YouTube" else { return nil }
         return URL(string: "https://www.youtube.com/watch?v=\(key)")
     }
-    
+
     var thumbnailURL: URL? {
         guard site == "YouTube" else { return nil }
         return URL(string: "https://img.youtube.com/vi/\(key)/hqdefault.jpg")
     }
-    
-    
+
     var isTrailer: Bool {
         type == "Trailer"
     }
@@ -197,7 +196,7 @@ struct GenreUtils {
         10752: "War",
         37: "Western"
     ]
-    
+
     static func genreName(for id: Int) -> String {
         return genreMap[id] ?? "Other"
     }

@@ -2,28 +2,28 @@ import SwiftUI
 import AsyncSwiftyNetworking
 
 struct HomeView: View {
-    
+
     init() {
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor.black
-        
+
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
     }
-    
+
     var body: some View {
         TabView {
             MoviesView()
                 .tabItem {
                     Label("Home", systemImage: "house.fill")
                 }
-            
+
             FavoritesView()
                 .tabItem {
                     Label("My Netflix", systemImage: "person.crop.circle")
                 }
-            
+
             SettingsView()
                 .tabItem {
                     Label("Settings", systemImage: "gear")
@@ -38,12 +38,12 @@ struct HomeView: View {
 
 struct MoviesView: View {
     @StateObject private var vm = PopularMoviesViewModel()
-    
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .top) {
                 Color.black.ignoresSafeArea()
-                
+
                 if vm.isLoading && vm.movies.isEmpty {
                     ProgressView()
                         .tint(.red)
@@ -58,14 +58,14 @@ struct MoviesView: View {
                         let padding: CGFloat = 8
                         let totalHorizontalSpacing = (spacing * 2) + (padding * 2)
                         let itemWidth = (geo.size.width - totalHorizontalSpacing) / 3
-                        
+
                         ScrollView {
                             VStack(spacing: 0) {
                                 // Hero Header (Featured Movie)
                                 if let heroMovie = vm.movies.first {
                                     HeroHeaderView(movie: heroMovie, width: geo.size.width)
                                 }
-                                
+
                                 // Content Switcher
                                 switch vm.mode {
                                 case .popular:
@@ -78,7 +78,7 @@ struct MoviesView: View {
                                                     .fontWeight(.bold)
                                                     .foregroundStyle(.white)
                                                     .padding(.horizontal, padding)
-                                                
+
                                                 ScrollView(.horizontal, showsIndicators: false) {
                                                     LazyHStack(spacing: 12) {
                                                         ForEach(section.movies) { movie in
@@ -100,7 +100,7 @@ struct MoviesView: View {
                                         }
                                     }
                                     .padding(.vertical, 10)
-                                    
+
                                 case .search:
                                     // Search Results Grid (3 Columns)
                                     LazyVGrid(
@@ -122,7 +122,7 @@ struct MoviesView: View {
                                     .padding(.horizontal, padding)
                                     .padding(.vertical, 20)
                                 }
-                                
+
                                 if vm.currentPage < vm.totalPages {
                                     ProgressView()
                                         .tint(.red)
@@ -141,7 +141,7 @@ struct MoviesView: View {
                         ), prompt: "Search movies, genres...")
                     }
                 }
-                
+
                 // Custom Navigation Bar Overlay
                 LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: 100)
@@ -175,7 +175,7 @@ struct MoviesView: View {
 struct HeroHeaderView: View {
     let movie: Movie
     let width: CGFloat
-    
+
     var body: some View {
         ZStack(alignment: .bottom) {
             AsyncImage(url: movie.posterURL) { image in
@@ -190,13 +190,13 @@ struct HeroHeaderView: View {
             .overlay(
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
             )
-            
+
             VStack(spacing: 16) {
                 Text(movie.displayTitle)
                     .font(.system(size: 32, weight: .heavy))
                     .multilineTextAlignment(.center)
                     .shadow(radius: 10)
-                
+
                 HStack(spacing: 8) {
                     Text("Popular")
                     Text("•")
@@ -208,7 +208,7 @@ struct HeroHeaderView: View {
                 }
                 .font(.footnote)
                 .fontWeight(.semibold)
-                
+
                 HStack(spacing: 20) {
                     Button(action: {}) {
                         VStack(spacing: 4) {
@@ -217,7 +217,7 @@ struct HeroHeaderView: View {
                         }
                     }
                     .foregroundColor(.white)
-                    
+
                     Button(action: {}) {
                         HStack {
                             Image(systemName: "play.fill")
@@ -230,7 +230,7 @@ struct HeroHeaderView: View {
                         .background(Color.white)
                         .cornerRadius(4)
                     }
-                    
+
                     Button(action: {}) {
                         VStack(spacing: 4) {
                             Image(systemName: "info.circle")
@@ -249,7 +249,7 @@ struct HeroHeaderView: View {
 
 struct MoviePoster: View {
     let movie: Movie
-    
+
     var body: some View {
         AsyncImage(url: movie.posterURL) { image in
             image
@@ -279,10 +279,10 @@ struct FavoritesView: View {
                 Image(systemName: "heart.fill")
                     .font(.system(size: 60))
                     .foregroundStyle(.red.gradient)
-                
+
                 Text("My List")
                     .font(.title.bold())
-                
+
                 Text("Your favorite movies will appear here")
                     .foregroundColor(.secondary)
             }
@@ -295,7 +295,7 @@ struct FavoritesView: View {
 
 struct SettingsView: View {
     @ObservedObject var authState = AuthState.shared
-    
+
     var body: some View {
         NavigationStack {
             List {
@@ -309,7 +309,7 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 }
-                
+
                 Section("About") {
                     LabeledContent("Version", value: "1.0.0")
                     LabeledContent("API", value: "TMDB v3")

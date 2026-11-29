@@ -2,12 +2,12 @@ import Foundation
 
 /// Generic Mutation Service for POST/PUT/DELETE requests with dynamic body
 public final class GenericMutationService<Request: Encodable, Response: HTTPResponseDecodable>: @unchecked Sendable {
-    
+
     private let path: String
     private let method: HTTPMethod
     private let loggingEnabled: Bool
     private let client = LazyNetworkClient()
-    
+
     /// Initialize with HTTP method and path
     /// - Parameters:
     ///   - method: The HTTP method.
@@ -19,7 +19,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         self.path = path
         self.loggingEnabled = loggingEnabled
     }
-    
+
     /// Execute the mutation with request body
     public func execute(_ request: Request) async throws -> Response {
         let resolvedClient = getClient()
@@ -29,7 +29,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         }
         return try await resolvedClient.request(builder)
     }
-    
+
     private func createBuilder() -> RequestBuilder {
         switch method {
         case .get: return .get(path)
@@ -39,9 +39,8 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         case .patch: return .patch(path)
         }
     }
-    
+
     private func getClient() -> URLSessionNetworkClient {
         client.get { DI.shared.resolve(URLSessionNetworkClient.self) }
     }
 }
-

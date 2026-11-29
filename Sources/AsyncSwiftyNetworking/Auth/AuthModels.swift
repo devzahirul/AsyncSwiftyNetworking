@@ -7,10 +7,10 @@ public struct AuthResponse: HTTPResponseDecodable {
     public let token: String
     public let userId: String
     public let userEmail: String?
-    
+
     // HTTPResponseDecodable requirement
     public var statusCode: Int?
-    
+
     enum CodingKeys: String, CodingKey {
         case token = "access_token"
         case userId = "user_id"
@@ -208,7 +208,7 @@ public struct SignupCompleteResponse: HTTPResponseDecodable {
 public struct LoginRequest: Encodable {
     public let mobile: String
     public let password: String
-    
+
     public init(mobile: String, password: String) {
         self.mobile = mobile
         self.password = password

@@ -8,62 +8,62 @@ import Foundation
 public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStringConvertible {
     /// The URL provided was invalid or could not be constructed.
     case invalidURL
-    
+
     /// No data was returned from the server.
     case noData
-    
+
     /// Failed to decode the response data.
     /// - Parameter description: A description of the decoding error.
     case decodingError(String)
-    
+
     /// Server returned an error response.
     /// - Parameters:
     ///   - statusCode: The HTTP status code.
     ///   - message: An optional error message from the server.
     ///   - data: The raw response data, if available.
     case serverError(statusCode: Int, message: String? = nil, data: Data? = nil)
-    
+
     /// An underlying system error occurred.
     /// - Parameter description: A description of the underlying error.
     case underlying(String)
-    
+
     /// An unknown error occurred.
     case unknown
-    
+
     /// The request timed out.
     case timeout
-    
+
     /// No network connection is available.
     case noConnection
-    
+
     /// The request was cancelled.
     case cancelled
-    
+
     /// An SSL/TLS error occurred.
     case sslError
-    
+
     /// All retry attempts have been exhausted.
     /// - Parameter attempts: The number of attempts made.
     case retryExhausted(attempts: Int)
-    
+
     /// The request was rate limited.
     /// - Parameter retryAfter: Seconds to wait before retrying, if provided.
     case rateLimited(retryAfter: TimeInterval?)
-    
+
     /// Authentication is required or has failed.
     case unauthorized
-    
+
     /// The requested resource was not found.
     case notFound
-    
+
     // MARK: - LocalizedError
-    
+
     public var errorDescription: String? {
         return description
     }
-    
+
     // MARK: - CustomStringConvertible
-    
+
     public var description: String {
         switch self {
         case .invalidURL:
@@ -102,7 +102,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return "NetworkError.notFound: The requested resource was not found."
         }
     }
-    
+
     /// A human-readable short description of the error.
     public var localizedDescription: String {
         switch self {
@@ -154,7 +154,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return false
         }
     }
-    
+
     /// Checks if this error is retryable.
     public var isRetryable: Bool {
         switch self {
@@ -166,7 +166,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return false
         }
     }
-    
+
     /// Checks if this is a client error (4xx).
     public var isClientError: Bool {
         switch self {
@@ -178,7 +178,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return false
         }
     }
-    
+
     /// Checks if this is a server error (5xx).
     public var isServerError: Bool {
         switch self {
@@ -188,7 +188,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return false
         }
     }
-    
+
     /// Creates a NetworkError from a URLError.
     /// - Parameter urlError: The URL error to convert.
     /// - Returns: The corresponding NetworkError.
@@ -208,9 +208,9 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return .underlying(urlError.localizedDescription)
         }
     }
-    
+
     // MARK: - User-Friendly Messages
-    
+
     /// A user-friendly message suitable for display in UI
     public var userMessage: String {
         switch self {
@@ -253,9 +253,9 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
             return "The requested item could not be found."
         }
     }
-    
+
     // MARK: - Recovery Actions
-    
+
     /// Suggested recovery action for this error
     public var recoveryAction: RecoveryAction {
         switch self {
@@ -290,7 +290,7 @@ public enum RecoveryAction: Equatable, Sendable {
     case contactSupport
     /// No recovery action available
     case none
-    
+
     /// Suggested button title for the recovery action
     public var buttonTitle: String? {
         switch self {
@@ -305,4 +305,3 @@ public enum RecoveryAction: Equatable, Sendable {
         }
     }
 }
-

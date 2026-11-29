@@ -4,7 +4,7 @@ import AsyncSwiftyNetworking
 // MARK: - DI Configuration
 
 enum AppDI {
-    
+
     /// TMDB API read-access token.
     ///
     /// Never commit this value. Provide it through the `TMDB_BEARER_TOKEN` environment
@@ -23,15 +23,15 @@ enum AppDI {
         DI.configure { di in
             // Base URL
             di.baseURL = "https://api.themoviedb.org/3"
-            
+
             // Token Storage (for session ID)
             let storage = UserDefaultsTokenStorage()
             di.registerSingleton(TokenStorage.self, instance: storage)
-            
+
             // TMDB Bearer Token Interceptor
             let tmdbAuthInterceptor = TMDBAuthInterceptor(bearerToken: tmdbBearerToken)
             let loggingInterceptor = LoggingInterceptor(level: .verbose)
-            
+
             // Network Client with TMDB auth
             di.register(URLSessionNetworkClient.self) {
                 URLSessionNetworkClient.custom(
@@ -40,7 +40,7 @@ enum AppDI {
                     responseInterceptors: [loggingInterceptor]
                 )
             }
-            
+
             // Services
             di.register(PopularMoviesService.self) {
                 PopularMoviesService(.get("/movie/popular"))
@@ -53,11 +53,11 @@ enum AppDI {
 
 class TMDBAuthInterceptor: RequestInterceptor {
     private let bearerToken: String
-    
+
     init(bearerToken: String) {
         self.bearerToken = bearerToken
     }
-    
+
     func intercept(_ request: URLRequest) async throws -> URLRequest {
         var req = request
         if !bearerToken.isEmpty {
@@ -67,5 +67,3 @@ class TMDBAuthInterceptor: RequestInterceptor {
         return req
     }
 }
-
-

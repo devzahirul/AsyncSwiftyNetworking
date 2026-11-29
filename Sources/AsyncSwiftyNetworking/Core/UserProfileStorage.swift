@@ -76,7 +76,7 @@ public final class UserDefaultsUserProfileStorage: UserProfileStorage, @unchecke
 public final class UserProfileStorageContainer: @unchecked Sendable {
     private static let lock = NSLock()
     private static var _shared: UserProfileStorage = UserDefaultsUserProfileStorage()
-    
+
     public static var shared: UserProfileStorage {
         get {
             lock.lock()

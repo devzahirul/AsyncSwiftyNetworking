@@ -3,12 +3,12 @@ import Foundation
 /// A service class responsible for authentication operations.
 @available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public actor AuthService {
-    
+
     private let client: NetworkClient
     private let storage: TokenStorage
     private let profileStorage: UserProfileStorage
     private let baseUrl: String
-    
+
     /// Initializes the AuthService.
     /// - Parameters:
     ///   - client: The network client. Logging is off by default.
@@ -27,15 +27,15 @@ public actor AuthService {
         self.profileStorage = profileStorage
         self.baseUrl = baseUrl
     }
-    
+
     // MARK: - Login
-    
+
     /// Logs in a user with mobile number and password.
     public func login(mobile: String, password: String) async throws -> LoginResponse {
         let request = LoginRequest(mobile: mobile, password: password)
         let endpoint = AuthEndpoint.login(request: request)
         let response: LoginResponse = try await client.request(endpoint, baseUrl: baseUrl)
-        
+
         if let token = response.token {
             storage.save(token)
         }
@@ -46,10 +46,10 @@ public actor AuthService {
             dob: response.dob,
             neighbourhoodId: response.neighbourhoodId
         )
-        
+
         return response
     }
-    
+
     // MARK: - Signup
 
     /// Starts signup with neighbourhood and profile details.
@@ -104,19 +104,19 @@ public actor AuthService {
             dob: response.dob,
             neighbourhoodId: response.neighbourhoodId
         )
-        
+
         return response
     }
-    
+
     // MARK: - Logout
-    
+
     public func logout() {
         storage.clear()
         profileStorage.clear()
     }
-    
+
     // MARK: - Token Status
-    
+
     public var isAuthenticated: Bool {
         return storage.currentToken != nil
     }

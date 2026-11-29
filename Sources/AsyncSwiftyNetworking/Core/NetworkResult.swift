@@ -4,19 +4,19 @@ import Foundation
 public struct NetworkResult<T: HTTPResponseDecodable>: Sendable where T: Sendable {
     /// The decoded response data
     public let data: T
-    
+
     /// HTTP status code
     public let statusCode: Int
-    
+
     /// Response headers
     public let headers: [String: String]
-    
+
     /// Response URL (after redirects)
     public let url: URL?
-    
+
     /// Duration of the request in seconds
     public let duration: TimeInterval
-    
+
     public init(
         data: T,
         statusCode: Int,

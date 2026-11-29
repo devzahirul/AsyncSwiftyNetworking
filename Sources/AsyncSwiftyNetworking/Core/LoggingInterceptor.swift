@@ -132,7 +132,7 @@ public final class LoggingInterceptor: RequestInterceptor, ResponseInterceptor, 
         guard config.enabled else { return [] }
         return responseLogLines(for: response, data: data, level: config.level)
     }
-    
+
     /// The lines logged for a response at the given level.
     func responseLogLines(for response: HTTPURLResponse, data: Data, level: LogLevel) -> [String] {
         guard level != .none else { return [] }

@@ -12,7 +12,7 @@ public protocol HTTPResponseDecodable: Decodable {
 public struct ArrayResponse<T: Decodable>: HTTPResponseDecodable {
     public var items: [T]
     public var statusCode: Int?
-    
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         items = try container.decode([T].self)
