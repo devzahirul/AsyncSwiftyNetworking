@@ -2,6 +2,7 @@ import Foundation
 
 // MARK: - Auth Response
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct AuthResponse: HTTPResponseDecodable {
     public let token: String
     public let userId: String
@@ -19,6 +20,7 @@ public struct AuthResponse: HTTPResponseDecodable {
 
 // MARK: - Login Response
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct LoginResponse: HTTPResponseDecodable {
     public let message: String?
     public let token: String?
@@ -94,6 +96,7 @@ public struct LoginResponse: HTTPResponseDecodable {
 
 // MARK: - Auth Status Response
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct AuthStatusResponse: HTTPResponseDecodable {
     public let message: String?
     public let success: Bool?
@@ -132,6 +135,7 @@ public struct AuthStatusResponse: HTTPResponseDecodable {
 
 // MARK: - Signup Complete Response
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct SignupCompleteResponse: HTTPResponseDecodable {
     public let id: Int?
     public let name: String?
@@ -200,6 +204,7 @@ public struct SignupCompleteResponse: HTTPResponseDecodable {
 
 // MARK: - Login Request
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct LoginRequest: Encodable {
     public let mobile: String
     public let password: String
@@ -212,6 +217,7 @@ public struct LoginRequest: Encodable {
 
 // MARK: - Signup Start Request
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct SignupStartRequest: Encodable {
     public let neighbourhoodId: Int
     public let name: String
@@ -228,6 +234,7 @@ public struct SignupStartRequest: Encodable {
 
 // MARK: - Validate OTP Request
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct ValidateOtpRequest: Encodable {
     public let mobile: String
     public let otp: String
@@ -240,6 +247,7 @@ public struct ValidateOtpRequest: Encodable {
 
 // MARK: - Signup Complete Request
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct SignupCompleteRequest: Encodable {
     public let mobile: String
     public let password: String

@@ -1,6 +1,7 @@
 import Foundation
 
 /// A service class responsible for authentication operations.
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public actor AuthService {
     
     private let client: NetworkClient
@@ -9,11 +10,17 @@ public actor AuthService {
     private let baseUrl: String
     
     /// Initializes the AuthService.
+    /// - Parameters:
+    ///   - client: The network client. Logging is off by default.
+    ///   - storage: Where the access token is saved.
+    ///   - profileStorage: Where the user profile is saved.
+    ///   - baseUrl: Your auth API's base URL. Required: credentials must only go to a server you
+    ///     chose, and only over HTTPS.
     public init(
         client: NetworkClient = URLSessionNetworkClient.withDefaultInterceptors(),
         storage: TokenStorage = TokenStorageContainer.shared,
         profileStorage: UserProfileStorage = UserProfileStorageContainer.shared,
-        baseUrl: String = "http://karrot-api.touhidur.me/api/app"
+        baseUrl: String
     ) {
         self.client = client
         self.storage = storage

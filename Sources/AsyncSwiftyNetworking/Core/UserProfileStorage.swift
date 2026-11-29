@@ -1,6 +1,7 @@
 import Foundation
 
 /// A model representing a user profile.
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public struct UserProfile: Codable, Sendable {
     public let id: Int?
     public let name: String?
@@ -25,6 +26,7 @@ public struct UserProfile: Codable, Sendable {
 
 /// Protocol for user profile storage.
 /// Must be `Sendable` for safe concurrent access.
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public protocol UserProfileStorage: AnyObject, Sendable {
     var currentProfile: UserProfile? { get }
     func save(_ profile: UserProfile)
@@ -33,6 +35,7 @@ public protocol UserProfileStorage: AnyObject, Sendable {
 
 /// UserDefaults-based implementation of UserProfileStorage.
 /// Thread-safe implementation for storing user profile data.
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public final class UserDefaultsUserProfileStorage: UserProfileStorage, @unchecked Sendable {
     private let key: String
     private let defaults: UserDefaults
@@ -69,6 +72,7 @@ public final class UserDefaultsUserProfileStorage: UserProfileStorage, @unchecke
 }
 
 /// Container for shared UserProfileStorage instance.
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public final class UserProfileStorageContainer: @unchecked Sendable {
     private static let lock = NSLock()
     private static var _shared: UserProfileStorage = UserDefaultsUserProfileStorage()
