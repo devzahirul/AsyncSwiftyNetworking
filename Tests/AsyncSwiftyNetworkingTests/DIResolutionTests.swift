@@ -121,6 +121,22 @@ final class DIResolutionTests: XCTestCase {
         XCTAssertFalse(di.resolve(Storage.self) === di.resolve(Storage.self))
     }
 
+    /// Regression test for the race the Thread Sanitizer CI job found in the generic services'
+    /// lazily resolved client (issue #24): concurrent callers must all get one instance.
+    func testLazyNetworkClientIsResolvedOnceForConcurrentCallers() {
+        let lazy = LazyNetworkClient()
+        let lock = NSLock()
+        var instances: [ObjectIdentifier] = []
+        DispatchQueue.concurrentPerform(iterations: 32) { _ in
+            let client = lazy.get { URLSessionNetworkClient(session: MockURLSession()) }
+            lock.lock()
+            instances.append(ObjectIdentifier(client))
+            lock.unlock()
+        }
+        XCTAssertEqual(instances.count, 32)
+        XCTAssertEqual(Set(instances).count, 1)
+    }
+
     func testUnregisteredTypeResolvesToNil() {
         let di = DI()
         XCTAssertNil(di.tryResolve(Storage.self))

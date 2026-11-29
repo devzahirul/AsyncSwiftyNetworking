@@ -5,12 +5,13 @@ import Foundation
 public final class GenericNetworkService<T: HTTPResponseDecodable>: @unchecked Sendable {
     
     private let endpoint: RequestBuilder
-    private var client: URLSessionNetworkClient?
+    private let client: LazyNetworkClient
     
     /// Initialize with an endpoint
     /// - Parameter endpoint: The request builder for this resource
     public init(_ endpoint: RequestBuilder) {
         self.endpoint = endpoint
+        self.client = LazyNetworkClient()
     }
     
     /// Initialize with an endpoint and a pre-configured client (for testing)
@@ -19,7 +20,7 @@ public final class GenericNetworkService<T: HTTPResponseDecodable>: @unchecked S
     ///   - client: A pre-configured network client
     public init(_ endpoint: RequestBuilder, client: URLSessionNetworkClient) {
         self.endpoint = endpoint
-        self.client = client
+        self.client = LazyNetworkClient(client)
     }
     
     /// Fetch the resource
@@ -30,16 +31,12 @@ public final class GenericNetworkService<T: HTTPResponseDecodable>: @unchecked S
     }
     
     private func getClient() throws -> URLSessionNetworkClient {
-        if let existingClient = client {
-            return existingClient
+        try client.get {
+            guard let resolved = DI.shared.tryResolve(URLSessionNetworkClient.self) else {
+                throw NetworkError.underlying("URLSessionNetworkClient not registered in DI container. Call DI.configure() first.")
+            }
+            return resolved
         }
-        
-        guard let resolved = DI.shared.tryResolve(URLSessionNetworkClient.self) else {
-            throw NetworkError.underlying("URLSessionNetworkClient not registered in DI container. Call DI.configure() first.")
-        }
-        
-        client = resolved
-        return resolved
     }
 }
 
@@ -49,12 +46,13 @@ public final class GenericNetworkService<T: HTTPResponseDecodable>: @unchecked S
 public final class GenericListService<T: Decodable>: @unchecked Sendable {
     
     private let endpoint: RequestBuilder
-    private var client: URLSessionNetworkClient?
+    private let client: LazyNetworkClient
     
     /// Initialize with an endpoint
     /// - Parameter endpoint: The request builder for this resource
     public init(_ endpoint: RequestBuilder) {
         self.endpoint = endpoint
+        self.client = LazyNetworkClient()
     }
     
     /// Initialize with an endpoint and a pre-configured client (for testing)
@@ -63,7 +61,7 @@ public final class GenericListService<T: Decodable>: @unchecked Sendable {
     ///   - client: A pre-configured network client
     public init(_ endpoint: RequestBuilder, client: URLSessionNetworkClient) {
         self.endpoint = endpoint
-        self.client = client
+        self.client = LazyNetworkClient(client)
     }
     
     /// Fetch the list of resources
@@ -75,14 +73,47 @@ public final class GenericListService<T: Decodable>: @unchecked Sendable {
     }
     
     private func getClient() throws -> URLSessionNetworkClient {
-        if let existingClient = client {
-            return existingClient
+        try client.get {
+            guard let resolved = DI.shared.tryResolve(URLSessionNetworkClient.self) else {
+                throw NetworkError.underlying("URLSessionNetworkClient not registered in DI container. Call DI.configure() first.")
+            }
+            return resolved
         }
-        
-        guard let resolved = DI.shared.tryResolve(URLSessionNetworkClient.self) else {
-            throw NetworkError.underlying("URLSessionNetworkClient not registered in DI container. Call DI.configure() first.")
+    }
+}
+
+// MARK: - Lazy Network Client
+
+/// A network client that is resolved on first use and then reused.
+///
+/// The generic services resolve their client lazily, and their methods can run on several
+/// threads at once (for example, two overlapping loads). The lock makes the first resolution
+/// and later reads safe. Resolution runs outside the lock because it may call DI factories.
+final class LazyNetworkClient: @unchecked Sendable {
+    private let lock = NSLock()
+    private var client: URLSessionNetworkClient?
+    
+    init(_ client: URLSessionNetworkClient? = nil) {
+        self.client = client
+    }
+    
+    /// Returns the client, resolving it with `resolve` the first time.
+    /// If two threads resolve at once, both get the instance stored first.
+    func get(orResolve resolve: () throws -> URLSessionNetworkClient) rethrows -> URLSessionNetworkClient {
+        lock.lock()
+        if let client {
+            lock.unlock()
+            return client
         }
+        lock.unlock()
         
+        let resolved = try resolve()
+        
+        lock.lock()
+        defer { lock.unlock() }
+        if let client {
+            return client
+        }
         client = resolved
         return resolved
     }

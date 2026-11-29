@@ -6,7 +6,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     private let path: String
     private let method: HTTPMethod
     private let loggingEnabled: Bool
-    private var client: URLSessionNetworkClient?
+    private let client = LazyNetworkClient()
     
     /// Initialize with HTTP method and path
     /// - Parameters:
@@ -41,10 +41,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     }
     
     private func getClient() -> URLSessionNetworkClient {
-        if client == nil {
-            client = DI.shared.resolve(URLSessionNetworkClient.self)
-        }
-        return client!
+        client.get { DI.shared.resolve(URLSessionNetworkClient.self) }
     }
 }
 
