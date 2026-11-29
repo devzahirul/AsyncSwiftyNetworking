@@ -57,8 +57,12 @@ struct CancellationTests {
         
         #expect(vm.isLoading == true)
         
-        // Wait for potential completion
-        try await Task.sleep(nanoseconds: 150_000_000)
+        // Wait for the second load to finish. Poll with a generous deadline instead of a
+        // fixed sleep: under Thread Sanitizer or a busy CI runner, 150 ms was not enough.
+        let deadline = Date().addingTimeInterval(10)
+        while vm.isLoading && Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         
         // Only one should have presumably completed "successfully" (or be in state)
         #expect(vm.isLoading == false)

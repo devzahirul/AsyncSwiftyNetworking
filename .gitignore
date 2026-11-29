@@ -6,3 +6,6 @@ DerivedData/
 .swiftpm/configuration/registries.json
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .netrc
+
+# Generated in CI from Tests/iOSTestHost/project.yml
+Tests/iOSTestHost/*.xcodeproj

@@ -18,7 +18,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Toolchain
         run: |
@@ -36,7 +36,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Test with Thread Sanitizer
         run: swift test --sanitize=thread
@@ -50,7 +50,7 @@ jobs:
       matrix:
         platform: [iOS Simulator, tvOS Simulator, watchOS Simulator, visionOS Simulator]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Show schemes and SDKs
         run: |
@@ -68,11 +68,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
   ios-tests:
-    name: Test (iOS Simulator)
+    # Runs the suite inside a small host app (Tests/iOSTestHost) so tests get app
+    # entitlements; a bare SwiftPM test bundle can't use the Keychain on the simulator.
+    name: Test (iOS Simulator, app-hosted)
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the test host project
+        working-directory: Tests/iOSTestHost
+        run: xcodegen generate
 
       - name: Pick an iPhone simulator
         id: simulator
@@ -94,17 +103,16 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
-            -scheme AsyncSwiftyNetworking \
-            -destination "id=${{ steps.simulator.outputs.udid }}" \
-            -skipPackagePluginValidation \
-            CODE_SIGNING_ALLOWED=NO
+            -project Tests/iOSTestHost/iOSTestHost.xcodeproj \
+            -scheme iOSTestHost \
+            -destination "id=${{ steps.simulator.outputs.udid }}"
 
   example-app:
     name: Build example app (iOS Simulator)
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Show schemes
         working-directory: Examples/SwiftUIExample
@@ -128,7 +136,7 @@ jobs:
     # Not blocking yet: the codebase has no SwiftLint configuration (see issue #41).
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install SwiftLint
         run: brew install swiftlint

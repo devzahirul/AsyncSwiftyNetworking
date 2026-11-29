@@ -1,0 +1,67 @@
+# iOS test host for CI.
+#
+# SwiftPM test bundles run on the iOS Simulator inside a bare `xctest` process
+# that has no app entitlements, so every Keychain call fails there
+# (errSecMissingEntitlement). This project builds the library and the existing
+# test sources into a unit-test bundle hosted by a minimal app, so the whole
+# suite, Keychain tests included, runs on the simulator the way it would in an app.
+#
+# CI generates the Xcode project with `xcodegen generate`; it is not committed.
+name: iOSTestHost
+
+options:
+  bundleIdPrefix: com.asyncswiftynetworking
+  deploymentTarget:
+    iOS: "15.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  AsyncSwiftyNetworking:
+    type: framework.static
+    platform: iOS
+    sources:
+      - path: ../../Sources/AsyncSwiftyNetworking
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.asyncswiftynetworking.library
+
+  TestHost:
+    type: application
+    platform: iOS
+    sources:
+      - path: TestHost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.asyncswiftynetworking.testhost
+
+  AsyncSwiftyNetworkingTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../AsyncSwiftyNetworkingTests
+    dependencies:
+      - target: AsyncSwiftyNetworking
+      - target: TestHost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.asyncswiftynetworking.tests
+
+schemes:
+  iOSTestHost:
+    build:
+      targets:
+        TestHost: all
+        AsyncSwiftyNetworkingTests: [test]
+    test:
+      config: Debug
+      targets:
+        - AsyncSwiftyNetworkingTests
