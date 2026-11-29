@@ -5,24 +5,39 @@ import Foundation
 
 /// A mock implementation of URLSessionProtocol for testing.
 /// Allows capturing requests and returning configurable responses.
+/// Safe to use from concurrent requests: all state is protected by a lock.
 final class MockURLSession: URLSessionProtocol, @unchecked Sendable {
 
+    private let lock = NSLock()
+    private var storedHandler: ((URLRequest) async throws -> (Data, URLResponse))?
+    private var storedRequests: [URLRequest] = []
+
     /// Handler that processes requests and returns responses.
-    var requestHandler: ((URLRequest) async throws -> (Data, URLResponse))?
+    var requestHandler: ((URLRequest) async throws -> (Data, URLResponse))? {
+        get { lock.lock(); defer { lock.unlock() }; return storedHandler }
+        set { lock.lock(); defer { lock.unlock() }; storedHandler = newValue }
+    }
 
     /// All requests that have been made through this session.
-    private(set) var capturedRequests: [URLRequest] = []
+    var capturedRequests: [URLRequest] {
+        lock.lock(); defer { lock.unlock() }
+        return storedRequests
+    }
 
     /// Reset the captured state for a new test.
     func reset() {
-        capturedRequests = []
-        requestHandler = nil
+        lock.lock(); defer { lock.unlock() }
+        storedRequests = []
+        storedHandler = nil
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        capturedRequests.append(request)
+        lock.lock()
+        storedRequests.append(request)
+        let handler = storedHandler
+        lock.unlock()
 
-        guard let handler = requestHandler else {
+        guard let handler else {
             throw NSError(domain: "MockURLSession", code: -1, userInfo: [
                 NSLocalizedDescriptionKey: "No request handler configured"
             ])
