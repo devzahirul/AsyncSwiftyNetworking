@@ -22,4 +22,22 @@ public protocol ResponseInterceptor: Sendable {
     ///   - data: The response data.
     /// - Returns: Potentially modified data.
     func intercept(_ response: HTTPURLResponse, data: Data) async throws -> Data
+
+    /// Intercepts a response together with the request that produced it.
+    ///
+    /// `URLSessionNetworkClient` calls this method. The default implementation forwards to
+    /// `intercept(_:data:)`, so existing interceptors keep working. Implement it when the
+    /// decision depends on the request, for example its logging settings or the token it carried.
+    /// - Parameters:
+    ///   - response: The HTTP response.
+    ///   - data: The response data.
+    ///   - request: The request as it was sent, after all request interceptors ran.
+    /// - Returns: Potentially modified data.
+    func intercept(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws -> Data
+}
+
+public extension ResponseInterceptor {
+    func intercept(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws -> Data {
+        try await intercept(response, data: data)
+    }
 }

@@ -163,10 +163,11 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     }
     
     /// Convenience initializer with common interceptors.
-    /// - Parameter enableLogging: Whether to enable request/response logging.
+    /// - Parameter enableLogging: Whether to enable request/response logging. Default is `false`;
+    ///   turn it on for debug builds only.
     /// - Returns: A configured URLSessionNetworkClient instance.
     public static func withDefaultInterceptors(
-        enableLogging: Bool = true,
+        enableLogging: Bool = false,
         configuration: NetworkConfiguration = .default
     ) -> URLSessionNetworkClient {
         var requestInterceptors: [RequestInterceptor] = [AuthInterceptor()]
@@ -321,7 +322,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         var interceptedData = data
         for interceptor in responseInterceptors {
             do {
-                interceptedData = try await interceptor.intercept(httpResponse, data: interceptedData)
+                interceptedData = try await interceptor.intercept(httpResponse, data: interceptedData, for: interceptedRequest)
             } catch RefreshTokenError.tokenRefreshed {
                 // Token was successfully refreshed - retry the original request
                 // Use a retry guard to prevent infinite loops

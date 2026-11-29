@@ -363,6 +363,26 @@ class MyRefreshHandler: TokenRefreshHandler {
 }
 ```
 
+### LoggingInterceptor (Built-in)
+
+Logs requests and responses through OSLog. Enable it in debug builds only:
+
+```swift
+#if DEBUG
+let logging = LoggingInterceptor(level: .verbose)
+#endif
+```
+
+Before anything is logged, it replaces these values with `REDACTED`:
+
+- **Header values:** `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and similar.
+- **Query parameters:** `api_key`, `access_token`, `token` and similar.
+- **JSON and form-encoded body fields:** `password`, `token`, `refresh_token`, `otp` and similar.
+
+Multipart and binary bodies are never logged, and long bodies are truncated. You can change all three lists, and the length limit, in the initializer.
+
+The interceptor's `level` is a ceiling. Each request can lower it, or turn logging off with `noLogging()` or `loggingEnabled = false` (see Request Builder below), and its response follows the same setting.
+
 ### Custom Interceptor
 
 ```swift
