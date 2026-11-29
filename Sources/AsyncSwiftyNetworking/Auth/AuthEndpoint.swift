@@ -26,6 +26,11 @@ public enum AuthEndpoint: Endpoint {
         }
     }
     
+    /// Auth requests and responses carry passwords, OTPs and tokens, so they are never logged.
+    public var loggingEnabled: Bool {
+        false
+    }
+    
     public var body: Data? {
         let encoder = URLSessionNetworkClient.defaultEncoder
         switch self {

@@ -191,7 +191,8 @@ typealias LoginService = GenericMutationService<LoginRequest, LoginResponse>
 ### DI.swift
 
 ```swift
-di.register(LoginService.self) { LoginService(.post, "/auth/login") }
+// loggingEnabled: false keeps the password and token out of the logs
+di.register(LoginService.self) { LoginService(.post, "/auth/login", loggingEnabled: false) }
 ```
 
 ### LoginViewModel.swift (Using AuthState)
@@ -466,6 +467,30 @@ let results: SearchResponse = try await client.request(
         .query("q", "swift")
         .header("X-API-Key", apiKey)
 )
+
+// Sensitive requests: keep credentials and personal data out of the logs
+let session: SessionResponse = try await client.request(
+    .post("/auth/login")
+        .body(credentials)
+        .noLogging()
+)
+
+// Or log only the method, URL and status code
+let orders: OrderList = try await client.request(.get("/orders").logLevel(.basic))
+```
+
+For `Endpoint` enums, return `false` from `loggingEnabled` (or a lower `logLevel`) for the cases that carry credentials:
+
+```swift
+enum AccountEndpoint: Endpoint {
+    case login(Credentials), profile
+
+    var loggingEnabled: Bool {
+        if case .login = self { return false }
+        return true
+    }
+    // path, method, body …
+}
 ```
 
 ---

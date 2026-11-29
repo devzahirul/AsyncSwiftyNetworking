@@ -29,6 +29,20 @@ public protocol Endpoint {
     
     /// Optional timeout override for this specific endpoint
     var timeoutInterval: TimeInterval? { get }
+
+    /// Whether `LoggingInterceptor` may log requests to this endpoint. Default is `true`.
+    ///
+    /// Return `false` for endpoints that carry credentials or personal data
+    /// (login, signup, token refresh, payments).
+    ///
+    /// - Note: This must stay a protocol requirement. If it were declared only in a protocol
+    ///   extension, the client (which sees `any Endpoint`) would always read the extension's
+    ///   default and silently ignore the conforming type's value.
+    var loggingEnabled: Bool { get }
+
+    /// How much `LoggingInterceptor` logs for this endpoint when logging is enabled.
+    /// Default is `.verbose`.
+    var logLevel: LogLevel { get }
 }
 
 /// Default extensions for commonly used functionality
