@@ -2,58 +2,136 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop ]
   pull_request:
-    branches: [ main ]
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  test-macos:
-    name: Test (macOS - Xcode ${{ matrix.xcode }})
+  spm:
+    name: SwiftPM build & test (macOS)
     runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test
+
+  thread-sanitizer:
+    name: Tests with Thread Sanitizer (macOS)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test with Thread Sanitizer
+        run: swift test --sanitize=thread
+
+  platforms:
+    name: Build (${{ matrix.platform }})
+    runs-on: macos-15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        xcode: ['16.1']
-
+        platform: [iOS Simulator, tvOS Simulator, watchOS Simulator, visionOS Simulator]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
+      - name: Show schemes and SDKs
+        run: |
+          xcodebuild -version
+          xcodebuild -list
+          xcodebuild -showsdks
 
-      - name: Show Swift Version
-        run: swift --version
+      - name: Build library and tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -scheme AsyncSwiftyNetworking \
+            -destination "generic/platform=${{ matrix.platform }}" \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO
 
-      - name: Cache Swift PM
-        uses: actions/cache@v4
-        with:
-          path: .build
-          key: ${{ runner.os }}-spm-${{ matrix.xcode }}-${{ hashFiles('Package.resolved', 'Package.swift') }}
-          restore-keys: |
-            ${{ runner.os }}-spm-${{ matrix.xcode }}-
-            ${{ runner.os }}-spm-
+  ios-tests:
+    name: Test (iOS Simulator)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick an iPhone simulator
+        id: simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          phones = [(runtime, d) for runtime, ds in devices.items() if ".iOS-" in runtime
+                    for d in ds if d["name"].startswith("iPhone")]
+          if not phones:
+              sys.exit("No available iPhone simulator")
+          runtime, device = sorted(phones, key=lambda p: p[0])[-1]
+          print(device["udid"])
+          print("Using %s (%s)" % (device["name"], runtime), file=sys.stderr)
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -scheme AsyncSwiftyNetworking \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO
+
+  example-app:
+    name: Build example app (iOS Simulator)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show schemes
+        working-directory: Examples/SwiftUIExample
+        run: xcodebuild -list -project SwiftUIExample.xcodeproj
 
       - name: Build
-        run: swift build -v
-
-      - name: Run Tests
-        run: swift test -v
+        working-directory: Examples/SwiftUIExample
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SwiftUIExample.xcodeproj \
+            -scheme SwiftUIExample \
+            -destination "generic/platform=iOS Simulator" \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO
 
   lint:
-    name: SwiftLint
+    name: SwiftLint (informational)
     runs-on: macos-15
+    timeout-minutes: 15
+    # Not blocking yet: the codebase has no SwiftLint configuration (see issue #41).
+    continue-on-error: true
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Install SwiftLint
-        run: brew install swiftlint || true
+        run: brew install swiftlint
 
       - name: Run SwiftLint
-        run: swiftlint lint --strict || true
-        continue-on-error: true
+        run: swiftlint lint --reporter github-actions-logging
