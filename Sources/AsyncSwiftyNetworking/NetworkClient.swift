@@ -221,6 +221,11 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             request.setValue(logLevelValue, forHTTPHeaderField: LoggingInterceptor.logLevelHeader)
         }
 
+        // Tell the auth interceptors to leave this request alone.
+        if !endpoint.requiresAuthentication {
+            request.setValue("true", forHTTPHeaderField: AuthInterceptor.skipAuthenticationHeader)
+        }
+
         return request
     }
 
@@ -243,7 +248,8 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     ) async throws -> NetworkResult<T> {
         let startTime = Date()
         let sentRequest = try await applyRequestInterceptors(to: request)
-        let (data, httpResponse) = try await send(sentRequest)
+        // Internal logging headers are for the interceptors only; never send them.
+        let (data, httpResponse) = try await send(Self.removingInternalHeaders(from: sentRequest))
 
         let interceptedData: Data
         do {
@@ -277,6 +283,22 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             interceptedRequest = try await interceptor.intercept(interceptedRequest)
         }
         return interceptedRequest
+    }
+
+    /// Headers the client uses to pass per-request settings to interceptors.
+    static let internalHeaderNames = [
+        LoggingInterceptor.loggingEnabledHeader,
+        LoggingInterceptor.logLevelHeader,
+        AuthInterceptor.skipAuthenticationHeader
+    ]
+
+    /// A copy of `request` without the client's internal headers.
+    static func removingInternalHeaders(from request: URLRequest) -> URLRequest {
+        var outgoing = request
+        for name in internalHeaderNames {
+            outgoing.setValue(nil, forHTTPHeaderField: name)
+        }
+        return outgoing
     }
 
     /// Sends the request and maps transport errors to `NetworkError`.
@@ -338,8 +360,13 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         }
     }
 
-    /// Decodes the response body, or wraps the raw bytes when `T` is `RawDataResponse`.
+    /// Decodes the response body. `RawDataResponse` gets the raw bytes, and `VoidResponse`
+    /// skips decoding so empty bodies (such as `204 No Content`) succeed.
     private func decode<T: HTTPResponseDecodable>(_ data: Data, response: HTTPURLResponse) throws -> T {
+        if T.self == VoidResponse.self,
+           let empty = VoidResponse(statusCode: response.statusCode) as? T {
+            return empty
+        }
         if T.self == RawDataResponse.self,
            let raw = RawDataResponse(data: data, statusCode: response.statusCode) as? T {
             return raw

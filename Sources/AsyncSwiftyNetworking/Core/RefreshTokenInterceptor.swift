@@ -46,8 +46,10 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     private let refreshHandler: TokenRefreshHandler
     private let maxRetryAttempts: Int
 
-    /// Actor to coordinate refresh operations and prevent concurrent refreshes
-    private let coordinator = RefreshCoordinator()
+    /// Coordinates refreshes so only one runs at a time. Shared by every interceptor that uses
+    /// the same token storage, so separate clients (for example, one per DI resolve) still
+    /// refresh only once.
+    private let coordinator: RefreshCoordinator
 
     /// Header key used to track retry attempts
     private static let retryCountHeader = "X-Refresh-Retry-Count"
@@ -67,6 +69,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         self.tokenStorage = tokenStorage
         self.refreshHandler = refreshHandler
         self.maxRetryAttempts = maxRetryAttempts
+        self.coordinator = RefreshCoordinatorRegistry.shared.coordinator(for: tokenStorage)
     }
 
     // MARK: - RequestInterceptor
@@ -75,7 +78,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         // Add fresh token to request (in case it was just refreshed)
         var modifiedRequest = request
 
-        if let token = tokenStorage.currentToken {
+        if !AuthInterceptor.skipsAuthentication(request), let token = tokenStorage.currentToken {
             modifiedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -95,7 +98,12 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     /// changed since the request was sent, another request already refreshed it, so this
     /// one is retried with the new token without refreshing again.
     public func intercept(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws -> Data {
-        try await handle(response, data: data, sentToken: Self.sentToken(in: request))
+        // A 401 from an endpoint that doesn't use the access token (login, signup, refresh)
+        // means the credentials were wrong; refreshing the token can't fix that.
+        if response.statusCode == 401, AuthInterceptor.skipsAuthentication(request) {
+            return data
+        }
+        return try await handle(response, data: data, sentToken: Self.sentToken(in: request))
     }
 
     // MARK: - Private Helpers
@@ -104,6 +112,18 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         // Only handle 401 Unauthorized
         guard response.statusCode == 401 else {
             return data
+        }
+
+        // The request carried no token and none is stored: there is nothing to refresh.
+        if case .known(nil) = sentToken, tokenStorage.currentToken == nil {
+            return data
+        }
+
+        // A 401 on a request made *by* the refresh handler (for example, the refresh endpoint
+        // rejecting an expired refresh token) must not wait for the refresh it is part of:
+        // that refresh would be waiting for this request, so neither would ever finish.
+        if RefreshContext.isRefreshing {
+            throw NetworkError.unauthorized
         }
 
         let handler = refreshHandler
@@ -144,6 +164,47 @@ private enum SentToken: Sendable {
     case known(String?)
 }
 
+// MARK: - Refresh Context
+
+/// Marks work done inside a token refresh. Task-local values are inherited by the requests
+/// the refresh handler makes, which lets the interceptor recognise them.
+private enum RefreshContext {
+    @TaskLocal static var isRefreshing = false
+}
+
+// MARK: - Refresh Coordinator Registry
+
+/// Hands out one `RefreshCoordinator` per token storage instance.
+/// Entries hold the storage weakly and are dropped once it is deallocated.
+private final class RefreshCoordinatorRegistry: @unchecked Sendable {
+    static let shared = RefreshCoordinatorRegistry()
+
+    private final class Entry {
+        weak var storage: AnyObject?
+        let coordinator: RefreshCoordinator
+        init(storage: AnyObject, coordinator: RefreshCoordinator) {
+            self.storage = storage
+            self.coordinator = coordinator
+        }
+    }
+
+    private let lock = NSLock()
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func coordinator(for storage: TokenStorage) -> RefreshCoordinator {
+        lock.lock()
+        defer { lock.unlock() }
+        entries = entries.filter { $0.value.storage != nil }
+        let key = ObjectIdentifier(storage)
+        if let entry = entries[key], entry.storage === storage {
+            return entry.coordinator
+        }
+        let coordinator = RefreshCoordinator()
+        entries[key] = Entry(storage: storage, coordinator: coordinator)
+        return coordinator
+    }
+}
+
 // MARK: - Refresh Coordinator
 
 /// Actor that coordinates token refresh operations.
@@ -177,7 +238,10 @@ private actor RefreshCoordinator {
         }
 
         let task = Task<String, Error> {
-            let newToken = try await refresh()
+            // Requests the handler makes inherit this value, so a 401 on them fails fast.
+            let newToken = try await RefreshContext.$isRefreshing.withValue(true) {
+                try await refresh()
+            }
             storage.save(newToken)
             return newToken
         }
@@ -221,7 +285,6 @@ public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecke
 
     private let accessTokenStorage: KeychainTokenStorage
     private let refreshTokenStorage: KeychainTokenStorage
-    private let queue = DispatchQueue(label: "com.asyncswiftynetworking.extendedtoken", qos: .userInitiated)
 
     public init(
         service: String = Bundle.main.bundleIdentifier ?? "com.app.auth",
@@ -252,6 +315,8 @@ public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecke
         return accessSaved && refreshSaved
     }
 
+    /// Clears the access token only, as `TokenStorage.clear()` requires.
+    /// Use `clearAll()` to end a session.
     public func clear() {
         accessTokenStorage.clear()
     }

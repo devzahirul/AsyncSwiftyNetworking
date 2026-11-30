@@ -15,12 +15,21 @@ public struct PaginatedResponse<T: Decodable>: HTTPResponseDecodable {
 
     // HTTPResponseDecodable
     public var statusCode: Int?
+}
 
-    enum CodingKeys: String, CodingKey {
-        case data
-        case page
-        case totalPages = "total_pages"
-        case totalItems = "total"
+// Decoding lives in an extension so the memberwise initializer stays available.
+public extension PaginatedResponse {
+    /// Accepts `totalPages` / `total_pages` and `totalItems` / `total_items` / `total`, so it
+    /// decodes with the client's default snake_case decoder and with a plain `JSONDecoder`.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexibleCodingKey.self)
+        self.init(
+            data: try container.decode([T].self, forFirstOf: ["data"]),
+            page: try container.decode(Int.self, forFirstOf: ["page"]),
+            totalPages: try container.decode(Int.self, forFirstOf: ["totalPages", "total_pages"]),
+            totalItems: try container.decode(Int.self, forFirstOf: ["totalItems", "total_items", "total"]),
+            statusCode: nil
+        )
     }
 }
 

@@ -43,6 +43,14 @@ public protocol Endpoint {
     /// How much `LoggingInterceptor` logs for this endpoint when logging is enabled.
     /// Default is `.verbose`.
     var logLevel: LogLevel { get }
+
+    /// Whether requests to this endpoint use the user's access token. Default is `true`.
+    ///
+    /// Return `false` for endpoints that authenticate some other way, such as login, signup or
+    /// token refresh. `AuthInterceptor` and `RefreshTokenInterceptor` then attach no bearer
+    /// token, and a 401 from the endpoint (for example, a wrong password) is reported as
+    /// `.unauthorized` instead of starting a token refresh.
+    var requiresAuthentication: Bool { get }
 }
 
 /// Default extensions for commonly used functionality
@@ -78,6 +86,11 @@ public extension Endpoint {
     /// Only applies if loggingEnabled is true.
     var logLevel: LogLevel {
         return .verbose
+    }
+
+    /// Requests use the access token by default.
+    var requiresAuthentication: Bool {
+        return true
     }
 }
 

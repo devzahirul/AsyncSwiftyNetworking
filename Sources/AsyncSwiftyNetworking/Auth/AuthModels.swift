@@ -11,10 +11,14 @@ public struct AuthResponse: HTTPResponseDecodable {
     // HTTPResponseDecodable requirement
     public var statusCode: Int?
 
-    enum CodingKeys: String, CodingKey {
-        case token = "access_token"
-        case userId = "user_id"
-        case userEmail = "email"
+    /// Accepts camelCase and snake_case keys, so it decodes with the client's default
+    /// snake_case decoder and with a plain `JSONDecoder`.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexibleCodingKey.self)
+        token = try container.decode(String.self, forFirstOf: ["accessToken", "access_token"])
+        userId = try container.decode(String.self, forFirstOf: ["userId", "user_id"])
+        userEmail = try container.decodeIfPresent(String.self, forFirstOf: ["email"])
+        statusCode = nil
     }
 }
 

@@ -45,19 +45,26 @@ public final class AuthState: ObservableObject {
 
     /// Called when logout - clears auth state
     public func logout() {
-        tokenStorage?.clear()
-        isLoggedIn = false
-        currentUser = nil
-        DI.shared.clearViewModels()
-        authSubject.send(.loggedOut)
+        endSession(with: .loggedOut)
     }
 
     /// Called when session expires (401)
     public func onSessionExpired() {
-        tokenStorage?.clear()
+        endSession(with: .sessionExpired)
+    }
+
+    /// Ends the session the same way whatever the reason, so nothing from this user survives
+    /// for the next one: tokens (including a refresh token), cached view models and the user.
+    private func endSession(with event: AuthEvent) {
+        if let extendedStorage = tokenStorage as? ExtendedTokenStorage {
+            extendedStorage.clearAll()
+        } else {
+            tokenStorage?.clear()
+        }
         isLoggedIn = false
         currentUser = nil
-        authSubject.send(.sessionExpired)
+        DI.shared.clearViewModels()
+        authSubject.send(event)
     }
 
     /// Check current auth status

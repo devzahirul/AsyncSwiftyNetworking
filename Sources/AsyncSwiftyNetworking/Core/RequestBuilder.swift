@@ -32,6 +32,9 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// How much `LoggingInterceptor` logs for this request. Default is `.verbose`.
     public private(set) var logLevel: LogLevel = .verbose
 
+    /// Whether this request uses the user's access token. Default is `true`.
+    public private(set) var requiresAuthentication: Bool = true
+
     /// Custom encoder for body encoding
     private var encoder: JSONEncoder
 
@@ -186,6 +189,19 @@ public struct RequestBuilder: Endpoint, Sendable {
     public func noLogging() -> RequestBuilder {
         var copy = self
         copy.loggingEnabled = false
+        return copy
+    }
+
+    // MARK: - Authentication
+
+    /// Sends this request without the user's access token, and reports a 401 as
+    /// `.unauthorized` instead of starting a token refresh.
+    ///
+    /// Use it for endpoints that authenticate some other way: login, signup, token refresh.
+    /// - Returns: A new builder that doesn't use the access token
+    public func noAuthentication() -> RequestBuilder {
+        var copy = self
+        copy.requiresAuthentication = false
         return copy
     }
 

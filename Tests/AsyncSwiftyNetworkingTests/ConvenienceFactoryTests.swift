@@ -91,9 +91,7 @@ final class ConvenienceFactoryTests: XCTestCase {
         XCTAssertEqual(result.id, 1)
     }
 
-    // Note: requestData and requestVoid tests skipped for now
-    // They require passing raw data through the decode pipeline
-    // which needs a different architecture approach
+    // requestData and requestVoid are covered in ResponseDecodingTests.
 
     // MARK: - Mobile Configuration Preset
 

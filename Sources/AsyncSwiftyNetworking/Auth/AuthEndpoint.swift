@@ -32,6 +32,11 @@ public enum AuthEndpoint: Endpoint {
         false
     }
 
+    /// Login and signup authenticate with credentials, not the access token.
+    public var requiresAuthentication: Bool {
+        false
+    }
+
     public var body: Data? {
         let encoder = URLSessionNetworkClient.defaultEncoder
         switch self {
