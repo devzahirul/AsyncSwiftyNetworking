@@ -1,0 +1,108 @@
+name: Release
+
+# Pushing a version tag on main publishes a release:
+#
+#   git tag 1.1.0 && git push origin 1.1.0
+#
+# 1. The full CI suite (ci.yml) runs on the tagged commit.
+# 2. If it passes, the tag is checked (semantic version, commit on main)
+#    and a GitHub release is created with generated notes. Tags with a
+#    pre-release suffix such as 1.1.0-beta.1 become pre-releases.
+#
+# Swift Package Manager resolves versions from tags, so the tag itself is what
+# users depend on; the GitHub release adds the notes.
+#
+# Pushes and pull requests that change the release or CI workflow run everything
+# as a dry run, without creating a release. (GitHub doesn't apply path filters to
+# tag pushes, so a version tag always runs the real release.)
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*'
+    branches:
+      - '**'
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/ci.yml
+
+concurrency:
+  # Distinct from ci.yml's group so the called CI run doesn't wait on this one.
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish release
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag
+        id: tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="0.0.0-dry-run"
+          fi
+
+          if ! printf '%s' "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Tag '$tag' is not a semantic version like 1.2.3 or 1.2.3-beta.1"
+            exit 1
+          fi
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag '$tag' points at a commit that is not on main"
+            exit 1
+          fi
+
+          case "$tag" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          flags=(--verify-tag --generate-notes --title "$TAG")
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" "${flags[@]}"
+
+      - name: Dry run summary
+        if: github.ref_type != 'tag'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          {
+            echo "### Release dry run"
+            echo "CI passed and the release checks ran with tag \`$TAG\`."
+            echo "Pushing a version tag on main creates the GitHub release."
+          } >> "$GITHUB_STEP_SUMMARY"

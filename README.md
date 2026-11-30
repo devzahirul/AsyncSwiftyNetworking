@@ -515,6 +515,27 @@ enum AccountEndpoint: Endpoint {
 
 ---
 
+## 🚦 CI and Releases
+
+Every push and pull request runs the CI workflow on GitHub's macOS runners:
+
+- **SwiftPM:** build and test on macOS, plus a second test run with Thread Sanitizer.
+- **Platforms:** builds for iOS, tvOS, watchOS and visionOS.
+- **iOS Simulator:** the full test suite, inside a small host app so Keychain tests can run.
+- **Example app:** built for the iOS Simulator.
+- **Lint:** SwiftLint in strict mode and actionlint for the workflows.
+
+To publish a release, tag a commit on `main` with a semantic version (no `v` prefix) and push the tag:
+
+```bash
+git tag 1.1.0
+git push origin 1.1.0
+```
+
+The release workflow runs the full CI suite on the tagged commit. If it passes, it creates the GitHub release with generated notes. Tags such as `1.1.0-beta.1` become pre-releases. Tags that aren't a semantic version, or that point at a commit outside `main`, fail without publishing.
+
+---
+
 ## 📄 License
 
 MIT License
