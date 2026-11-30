@@ -248,3 +248,26 @@ public struct RequestBuilder: Endpoint, Sendable {
         header("Accept-Language", language)
     }
 }
+
+// MARK: - Shorthand
+
+/// Lets a request be written as `.get("/users")` wherever an `Endpoint` is expected:
+/// ```swift
+/// let users: [User] = try await client.send(.get("/users").query("page", "2"))
+/// ```
+public extension Endpoint where Self == RequestBuilder {
+    /// A GET request builder.
+    static func get(_ path: String) -> RequestBuilder { RequestBuilder.get(path) }
+
+    /// A POST request builder.
+    static func post(_ path: String) -> RequestBuilder { RequestBuilder.post(path) }
+
+    /// A PUT request builder.
+    static func put(_ path: String) -> RequestBuilder { RequestBuilder.put(path) }
+
+    /// A DELETE request builder.
+    static func delete(_ path: String) -> RequestBuilder { RequestBuilder.delete(path) }
+
+    /// A PATCH request builder.
+    static func patch(_ path: String) -> RequestBuilder { RequestBuilder.patch(path) }
+}
