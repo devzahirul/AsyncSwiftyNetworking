@@ -285,6 +285,13 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             duration: Date().timeIntervalSince(startTime)
         )
     }
+}
+
+// MARK: - Request Pipeline
+
+// The steps `perform` runs, kept in an extension so the class body stays readable.
+// They are `private`, which Swift shares between a type and its extensions in the same file.
+extension URLSessionNetworkClient {
 
     /// Runs the request interceptors in order.
     private func applyRequestInterceptors(to request: URLRequest) async throws -> URLRequest {

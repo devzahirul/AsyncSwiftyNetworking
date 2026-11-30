@@ -45,7 +45,7 @@ struct URLBuildingTests {
         Case(baseURL: "https://api.test.com", endpoint: .get("/users").query("phone", "+8801700000000"),
              expected: "https://api.test.com/users?phone=%2B8801700000000"),
         Case(baseURL: "https://api.test.com", endpoint: .get("/search").query("q", "hello world"),
-             expected: "https://api.test.com/search?q=hello%20world"),
+             expected: "https://api.test.com/search?q=hello%20world")
     ]
 
     @Test("Base URL, path and query items combine correctly", arguments: cases)
