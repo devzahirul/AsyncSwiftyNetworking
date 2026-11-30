@@ -135,8 +135,10 @@ struct NetworkConfigurationTests {
     func testMobileConfiguration() {
         let config = NetworkConfiguration.mobile
 
-        #expect(config.timeoutInterval == 60)
-        #expect(config.cachePolicy == .returnCacheDataElseLoad)
+        // Issue #20: `.returnCacheDataElseLoad` served cached data however old it was, and a
+        // 60-second timeout made a dead request take about 4 minutes to fail.
+        #expect(config.timeoutInterval == 20)
+        #expect(config.cachePolicy == .useProtocolCachePolicy)
 
         if case .exponentialBackoff(let maxRetries, let baseDelay) = config.retryPolicy {
             #expect(maxRetries == 3)
