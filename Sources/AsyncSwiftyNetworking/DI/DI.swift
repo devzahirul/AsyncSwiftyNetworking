@@ -20,19 +20,28 @@ public final class DI: @unchecked Sendable {
     private var _tokenProvider: TokenProvider?
     private var _tokenStorage: TokenStorage?
 
+    // These are read from factories on any thread, so they share the container's lock.
+    // Factories run outside the lock, so reading them there can't deadlock.
+
     public var baseURL: String {
-        get { _baseURL }
-        set { _baseURL = newValue }
+        get { withLock { _baseURL } }
+        set { withLock { _baseURL = newValue } }
     }
 
     public var tokenProvider: TokenProvider? {
-        get { _tokenProvider }
-        set { _tokenProvider = newValue }
+        get { withLock { _tokenProvider } }
+        set { withLock { _tokenProvider = newValue } }
     }
 
     public var tokenStorage: TokenStorage? {
-        get { _tokenStorage }
-        set { _tokenStorage = newValue }
+        get { withLock { _tokenStorage } }
+        set { withLock { _tokenStorage = newValue } }
+    }
+
+    private func withLock<R>(_ body: () -> R) -> R {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     // MARK: - Initialization
