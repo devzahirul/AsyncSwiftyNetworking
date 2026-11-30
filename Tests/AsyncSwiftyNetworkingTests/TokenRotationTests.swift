@@ -67,4 +67,19 @@ struct TokenRotationTests {
         let handler: any TokenRefreshHandler = LegacyHandler()
         #expect(try await handler.refreshTokens() == TokenPair(accessToken: "fresh"))
     }
+
+    @Test("If the retry with the fresh token still gets 401, the token isn't refreshed again")
+    func noSecondRefreshAfterRetry() async throws {
+        let storage = RefreshConcurrencyTests.LockedTokenStorage("expired")
+        let handler = RefreshConcurrencyTests.CountingRefreshHandler(newToken: "fresh", delayMilliseconds: 1)
+        // The server rejects every token, including the fresh one.
+        let server = RefreshConcurrencyTests.StubServer(validToken: "nothing-is-valid", unauthorizedDelaysMilliseconds: [:])
+        let interceptor = RefreshTokenInterceptor(tokenStorage: storage, refreshHandler: handler)
+        let client = URLSessionNetworkClient(session: server, requestInterceptors: [interceptor], responseInterceptors: [interceptor])
+
+        await #expect(throws: NetworkError.unauthorized) {
+            let _: TestUserResponse = try await client.request(RequestBuilder.get("/me"), baseUrl: "https://api.test.com")
+        }
+        #expect(handler.refreshCount == 1)
+    }
 }

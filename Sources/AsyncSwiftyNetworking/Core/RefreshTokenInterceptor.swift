@@ -78,6 +78,10 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     /// refresh only once.
     private let coordinator: RefreshCoordinator
 
+    /// Internal header the client puts on the one retry it makes after a refresh.
+    /// The client removes it before the request is sent.
+    public static let refreshRetryHeader = "X-Token-Refresh-Retry"
+
     // MARK: - Initialization
 
     /// Creates a new RefreshTokenInterceptor.
@@ -142,6 +146,11 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         // A 401 from an endpoint that doesn't use the access token (login, signup, refresh)
         // means the credentials were wrong; refreshing the token can't fix that.
         if response.statusCode == 401, AuthInterceptor.skipsAuthentication(request) {
+            return data
+        }
+        // The request was already retried with a freshly refreshed token and still got 401.
+        // Another refresh can't help, so report it instead of refreshing again.
+        if response.statusCode == 401, request.value(forHTTPHeaderField: Self.refreshRetryHeader) == "true" {
             return data
         }
         return try await handle(response, data: data, sentToken: Self.sentToken(in: request))

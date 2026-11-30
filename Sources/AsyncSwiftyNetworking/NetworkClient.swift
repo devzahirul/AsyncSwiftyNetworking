@@ -276,7 +276,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
                 throw NetworkError.unauthorized
             }
             // Retry with the original request (interceptors will add new token)
-            return try await perform(request, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
+            // Mark the retry so a 401 on it is reported instead of starting another refresh.
+            var retry = request
+            retry.setValue("true", forHTTPHeaderField: RefreshTokenInterceptor.refreshRetryHeader)
+            return try await perform(retry, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
         }
 
         try validateStatus(of: httpResponse, data: interceptedData)

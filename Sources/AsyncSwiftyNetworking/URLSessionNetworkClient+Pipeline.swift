@@ -19,7 +19,8 @@ extension URLSessionNetworkClient {
     static let internalHeaderNames = [
         LoggingInterceptor.loggingEnabledHeader,
         LoggingInterceptor.logLevelHeader,
-        AuthInterceptor.skipAuthenticationHeader
+        AuthInterceptor.skipAuthenticationHeader,
+        RefreshTokenInterceptor.refreshRetryHeader
     ]
 
     /// A copy of `request` without the client's internal headers.
