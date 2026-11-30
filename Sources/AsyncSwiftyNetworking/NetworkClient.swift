@@ -244,7 +244,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             return try await perform(request)
         }
 
-        return try await retryExecutor.execute(with: configuration.retryPolicy) {
+        return try await retryExecutor.execute(with: configuration.retryPolicy, request: request) {
             try await self.perform(request)
         }
     }
@@ -360,8 +360,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         case 404:
             throw NetworkError.notFound
         case 429:
-            let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
-                .flatMap { TimeInterval($0) }
+            let retryAfter = RetryPolicy.retryAfterInterval(from: response.value(forHTTPHeaderField: "Retry-After"))
             throw NetworkError.rateLimited(retryAfter: retryAfter)
         default:
             // Try to parse error message from response body
