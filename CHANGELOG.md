@@ -57,7 +57,8 @@ requires a `baseUrl`. Everything else is source-compatible, but some defaults ch
   `retryAfterInterval(from:now:)`. (#19)
 - `GenericMutationService` `loggingEnabled:` and `requiresAuthentication:` options.
 - `GenericMutationViewModel.execute(_:)` returns the call's result (`@discardableResult`). (#29)
-- A release workflow: pushing a version tag on `main` runs CI and publishes the GitHub release.
+- A release workflow: pushing a version tag on `main`, or running the workflow manually from
+  `main`, runs CI and publishes the GitHub release.
 
 ### Changed
 - **Breaking:** `AuthService` no longer defaults to a hard-coded `http://` backend; `baseUrl` is
