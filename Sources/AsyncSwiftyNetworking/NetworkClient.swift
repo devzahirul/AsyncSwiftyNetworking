@@ -1,43 +1,5 @@
 import Foundation
 
-// MARK: - API Error Response
-
-/// Standard error response structure from APIs
-internal struct APIErrorResponse: Decodable, Sendable {
-    let message: String?
-    let code: String?
-    let details: [String: String]?
-    let errors: [String: [String]]?
-
-    var combinedMessage: String? {
-        var parts: [String] = []
-
-        if let message, !message.isEmpty {
-            parts.append(message)
-        }
-
-        if let errors, !errors.isEmpty {
-            let formatted = errors.keys.sorted().compactMap { key -> String? in
-                guard let messages = errors[key], !messages.isEmpty else {
-                    return nil
-                }
-                return "\(key): \(messages.joined(separator: " "))"
-            }
-            parts.append(contentsOf: formatted)
-        }
-
-        if let details, !details.isEmpty {
-            let formatted = details.keys.sorted().map { key in
-                let value = details[key] ?? ""
-                return value.isEmpty ? key : "\(key): \(value)"
-            }
-            parts.append(contentsOf: formatted)
-        }
-
-        return parts.isEmpty ? nil : parts.joined(separator: "\n")
-    }
-}
-
 // MARK: - Network Client Protocol
 
 /// A protocol that defines the behavior of a network client.
@@ -164,30 +126,6 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.storedHasLoggingInterceptor = hasLoggingInterceptor
         self.storedHasAuthInterceptor = hasAuthInterceptor
         self.storedHasRefreshInterceptor = hasRefreshInterceptor
-    }
-
-    /// Convenience initializer with common interceptors.
-    /// - Parameter enableLogging: Whether to enable request/response logging. Default is `false`;
-    ///   turn it on for debug builds only.
-    /// - Returns: A configured URLSessionNetworkClient instance.
-    public static func withDefaultInterceptors(
-        enableLogging: Bool = false,
-        configuration: NetworkConfiguration = .default
-    ) -> URLSessionNetworkClient {
-        var requestInterceptors: [RequestInterceptor] = [AuthInterceptor()]
-        var responseInterceptors: [ResponseInterceptor] = []
-
-        if enableLogging {
-            let loggingInterceptor = LoggingInterceptor(level: .verbose)
-            requestInterceptors.append(loggingInterceptor)
-            responseInterceptors.append(loggingInterceptor)
-        }
-
-        return URLSessionNetworkClient(
-            configuration: configuration,
-            requestInterceptors: requestInterceptors,
-            responseInterceptors: responseInterceptors
-        )
     }
 
     // MARK: - Request

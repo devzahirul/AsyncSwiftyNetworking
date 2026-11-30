@@ -28,6 +28,30 @@ public extension URLSessionNetworkClient {
 
     // MARK: - Quick Setup Factory Methods
 
+    /// Convenience initializer with common interceptors.
+    /// - Parameter enableLogging: Whether to enable request/response logging. Default is `false`;
+    ///   turn it on for debug builds only.
+    /// - Returns: A configured URLSessionNetworkClient instance.
+    public static func withDefaultInterceptors(
+        enableLogging: Bool = false,
+        configuration: NetworkConfiguration = .default
+    ) -> URLSessionNetworkClient {
+        var requestInterceptors: [RequestInterceptor] = [AuthInterceptor()]
+        var responseInterceptors: [ResponseInterceptor] = []
+
+        if enableLogging {
+            let loggingInterceptor = LoggingInterceptor(level: .verbose)
+            requestInterceptors.append(loggingInterceptor)
+            responseInterceptors.append(loggingInterceptor)
+        }
+
+        return URLSessionNetworkClient(
+            configuration: configuration,
+            requestInterceptors: requestInterceptors,
+            responseInterceptors: responseInterceptors
+        )
+    }
+
     /// Creates a client with minimal configuration - perfect for quick prototyping
     /// - Parameters:
     ///   - baseURL: The base URL for all requests
