@@ -251,10 +251,17 @@ public struct RawDataResponse: HTTPResponseDecodable {
 }
 
 /// Response type for void requests (no body expected)
+///
+/// The client never decodes the body for this type, so empty responses such as
+/// `204 No Content` succeed.
 public struct VoidResponse: HTTPResponseDecodable {
     public var statusCode: Int?
 
     public init(from decoder: Decoder) throws {
         self.statusCode = nil
+    }
+
+    init(statusCode: Int?) {
+        self.statusCode = statusCode
     }
 }

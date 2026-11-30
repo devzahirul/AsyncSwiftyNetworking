@@ -351,8 +351,13 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         }
     }
 
-    /// Decodes the response body, or wraps the raw bytes when `T` is `RawDataResponse`.
+    /// Decodes the response body. `RawDataResponse` gets the raw bytes, and `VoidResponse`
+    /// skips decoding so empty bodies (such as `204 No Content`) succeed.
     private func decode<T: HTTPResponseDecodable>(_ data: Data, response: HTTPURLResponse) throws -> T {
+        if T.self == VoidResponse.self,
+           let empty = VoidResponse(statusCode: response.statusCode) as? T {
+            return empty
+        }
         if T.self == RawDataResponse.self,
            let raw = RawDataResponse(data: data, statusCode: response.statusCode) as? T {
             return raw
