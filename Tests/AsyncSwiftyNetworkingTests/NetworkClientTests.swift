@@ -239,6 +239,11 @@ struct NetworkClientTests {
         }
     }
 
+}
+
+// Split into an extension to keep the suite's main body under SwiftLint's type length limit.
+extension NetworkClientTests {
+
     // MARK: - Interceptor Tests
 
     @Test("Request interceptors are applied in order")
@@ -300,7 +305,7 @@ struct NetworkClientTests {
         }
 
         let responseInterceptor = MockResponseInterceptor()
-        responseInterceptor.interceptHandler = { response, data in
+        responseInterceptor.interceptHandler = { _, _ in
             // Replace the response with different data
             return Data("{\"id\": 2, \"name\": \"Modified\"}".utf8)
         }

@@ -20,29 +20,29 @@ enum AppDI {
     }
 
     static func configure() {
-        DI.configure { di in
+        DI.configure { container in
             // Base URL
-            di.baseURL = "https://api.themoviedb.org/3"
+            container.baseURL = "https://api.themoviedb.org/3"
 
             // Token Storage (for session ID)
             let storage = UserDefaultsTokenStorage()
-            di.registerSingleton(TokenStorage.self, instance: storage)
+            container.registerSingleton(TokenStorage.self, instance: storage)
 
             // TMDB Bearer Token Interceptor
             let tmdbAuthInterceptor = TMDBAuthInterceptor(bearerToken: tmdbBearerToken)
             let loggingInterceptor = LoggingInterceptor(level: .verbose)
 
             // Network Client with TMDB auth
-            di.register(URLSessionNetworkClient.self) {
+            container.register(URLSessionNetworkClient.self) {
                 URLSessionNetworkClient.custom(
-                    baseURL: di.baseURL,
+                    baseURL: container.baseURL,
                     requestInterceptors: [tmdbAuthInterceptor, loggingInterceptor],
                     responseInterceptors: [loggingInterceptor]
                 )
             }
 
             // Services
-            di.register(PopularMoviesService.self) {
+            container.register(PopularMoviesService.self) {
                 PopularMoviesService(.get("/movie/popular"))
             }
         }

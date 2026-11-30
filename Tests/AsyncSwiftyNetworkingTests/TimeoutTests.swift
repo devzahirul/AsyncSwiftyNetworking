@@ -25,7 +25,7 @@ struct TimeoutTests {
 
         // When
         // Request with 60s timeout
-        let _ : EmptyResponse = try await client.request(
+        let _: EmptyResponse = try await client.request(
             RequestBuilder.post("/test").timeout(60),
             baseUrl: "https://api.example.com"
         )
@@ -55,7 +55,7 @@ struct TimeoutTests {
 
         // When
         // Request without specific timeout
-        let _ : EmptyResponse = try await client.request(
+        let _: EmptyResponse = try await client.request(
             RequestBuilder.get("/test"),
             baseUrl: "https://api.example.com"
         )

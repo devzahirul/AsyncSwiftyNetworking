@@ -304,19 +304,50 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         tokenRefreshRetryCount: Int = 0
     ) async throws -> NetworkResult<T> {
         let startTime = Date()
+        let sentRequest = try await applyRequestInterceptors(to: request)
+        let (data, httpResponse) = try await send(sentRequest)
 
-        // Apply request interceptors
+        let interceptedData: Data
+        do {
+            interceptedData = try await applyResponseInterceptors(to: data, response: httpResponse, request: sentRequest)
+        } catch RefreshTokenError.tokenRefreshed {
+            // Token was successfully refreshed - retry the original request
+            // Use a retry guard to prevent infinite loops
+            guard tokenRefreshRetryCount < Self.maxTokenRefreshRetries else {
+                throw NetworkError.unauthorized
+            }
+            // Retry with the original request (interceptors will add new token)
+            return try await perform(request, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
+        }
+
+        try validateStatus(of: httpResponse, data: interceptedData)
+        let decodedResponse: T = try decode(interceptedData, response: httpResponse)
+
+        return NetworkResult(
+            data: decodedResponse,
+            statusCode: httpResponse.statusCode,
+            headers: httpResponse.allHeaderFields as? [String: String] ?? [:],
+            url: httpResponse.url,
+            duration: Date().timeIntervalSince(startTime)
+        )
+    }
+
+    /// Runs the request interceptors in order.
+    private func applyRequestInterceptors(to request: URLRequest) async throws -> URLRequest {
         var interceptedRequest = request
         for interceptor in requestInterceptors {
             interceptedRequest = try await interceptor.intercept(interceptedRequest)
         }
+        return interceptedRequest
+    }
 
-        // Perform request with error handling
+    /// Sends the request and maps transport errors to `NetworkError`.
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
 
         do {
-            (data, response) = try await session.data(for: interceptedRequest)
+            (data, response) = try await session.data(for: request)
         } catch is CancellationError {
             throw CancellationError()
         } catch let urlError as URLError {
@@ -328,69 +359,57 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw NetworkError.unknown
         }
+        return (data, httpResponse)
+    }
 
-        // Apply response interceptors
+    /// Runs the response interceptors in order.
+    /// `RefreshTokenError.tokenRefreshed` propagates so `perform` can retry the request.
+    private func applyResponseInterceptors(
+        to data: Data,
+        response: HTTPURLResponse,
+        request: URLRequest
+    ) async throws -> Data {
         var interceptedData = data
         for interceptor in responseInterceptors {
-            do {
-                interceptedData = try await interceptor.intercept(httpResponse, data: interceptedData, for: interceptedRequest)
-            } catch RefreshTokenError.tokenRefreshed {
-                // Token was successfully refreshed - retry the original request
-                // Use a retry guard to prevent infinite loops
-                guard tokenRefreshRetryCount < Self.maxTokenRefreshRetries else {
-                    throw NetworkError.unauthorized
-                }
-                // Retry with the original request (interceptors will add new token)
-                return try await perform(request, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
-            }
+            interceptedData = try await interceptor.intercept(response, data: interceptedData, for: request)
         }
+        return interceptedData
+    }
 
-        // Handle specific status codes
-        switch httpResponse.statusCode {
+    /// Throws the matching `NetworkError` for a status code outside 200...299.
+    private func validateStatus(of response: HTTPURLResponse, data: Data) throws {
+        switch response.statusCode {
         case 200...299:
-            break // Success, continue to decode
+            return
         case 401:
             throw NetworkError.unauthorized
         case 404:
             throw NetworkError.notFound
         case 429:
-            let retryAfter = httpResponse.value(forHTTPHeaderField: "Retry-After")
+            let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
                 .flatMap { TimeInterval($0) }
             throw NetworkError.rateLimited(retryAfter: retryAfter)
         default:
             // Try to parse error message from response body
-            var errorMessage: String?
-            if let errorResponse = try? decoder.decode(APIErrorResponse.self, from: interceptedData) {
-                errorMessage = errorResponse.combinedMessage
-            }
+            let errorMessage = (try? decoder.decode(APIErrorResponse.self, from: data))?.combinedMessage
             throw NetworkError.serverError(
-                statusCode: httpResponse.statusCode,
+                statusCode: response.statusCode,
                 message: errorMessage,
-                data: interceptedData
+                data: data
             )
         }
+    }
 
-        // Decode response
+    /// Decodes the response body, or wraps the raw bytes when `T` is `RawDataResponse`.
+    private func decode<T: HTTPResponseDecodable>(_ data: Data, response: HTTPURLResponse) throws -> T {
+        if T.self == RawDataResponse.self,
+           let raw = RawDataResponse(data: data, statusCode: response.statusCode) as? T {
+            return raw
+        }
         do {
-            var decodedResponse: T
-
-            if T.self == RawDataResponse.self,
-               let raw = RawDataResponse(data: interceptedData, statusCode: httpResponse.statusCode) as? T {
-                decodedResponse = raw
-            } else {
-                decodedResponse = try decoder.decode(T.self, from: interceptedData)
-                decodedResponse.statusCode = httpResponse.statusCode
-            }
-
-            let duration = Date().timeIntervalSince(startTime)
-
-            return NetworkResult(
-                data: decodedResponse,
-                statusCode: httpResponse.statusCode,
-                headers: httpResponse.allHeaderFields as? [String: String] ?? [:],
-                url: httpResponse.url,
-                duration: duration
-            )
+            var decodedResponse = try decoder.decode(T.self, from: data)
+            decodedResponse.statusCode = response.statusCode
+            return decodedResponse
         } catch {
             throw NetworkError.decodingError(error.localizedDescription)
         }
