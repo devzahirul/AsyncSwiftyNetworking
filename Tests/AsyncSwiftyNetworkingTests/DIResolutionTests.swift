@@ -137,6 +137,22 @@ final class DIResolutionTests: XCTestCase {
         XCTAssertEqual(Set(instances).count, 1)
     }
 
+    /// Regression test for issue #24. Mostly useful under the Thread Sanitizer CI job, which
+    /// reports the race these accesses had before they took the container's lock.
+    func testConfigurationPropertiesAreSafeToUseConcurrently() {
+        let container = DI()
+        DispatchQueue.concurrentPerform(iterations: 200) { index in
+            if index.isMultiple(of: 2) {
+                container.baseURL = "https://api\(index).test.com"
+                container.tokenStorage = MockTokenStorage()
+            } else {
+                _ = container.baseURL
+                _ = container.tokenStorage
+            }
+        }
+        XCTAssertTrue(container.baseURL.hasPrefix("https://api"))
+    }
+
     func testUnregisteredTypeResolvesToNil() {
         let container = DI()
         XCTAssertNil(container.tryResolve(Storage.self))

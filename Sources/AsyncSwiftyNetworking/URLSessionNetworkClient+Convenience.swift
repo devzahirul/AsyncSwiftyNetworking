@@ -97,10 +97,13 @@ public extension URLSessionNetworkClient {
         refreshHandler: TokenRefreshHandler,
         logging: Bool = false
     ) -> URLSessionNetworkClient {
-        let authInterceptor = AuthInterceptor(storage: tokenStorage)
+        // Send the token only to the API's own host, never to third parties this client calls.
+        let apiHosts = URLComponents(string: baseURL)?.host.map { Set([$0.lowercased()]) }
+        let authInterceptor = AuthInterceptor(storage: tokenStorage, allowedHosts: apiHosts)
         let refreshInterceptor = RefreshTokenInterceptor(
             tokenStorage: tokenStorage,
-            refreshHandler: refreshHandler
+            refreshHandler: refreshHandler,
+            allowedHosts: apiHosts
         )
 
         var requestInterceptors: [RequestInterceptor] = [authInterceptor, refreshInterceptor]

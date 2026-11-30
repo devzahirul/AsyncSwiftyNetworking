@@ -33,11 +33,16 @@ public struct NetworkConfiguration: Sendable {
     /// The default configuration with sensible defaults.
     public static let `default` = NetworkConfiguration()
 
-    /// A configuration optimized for mobile networks with retry support.
+    /// A configuration for mobile networks: retries with backoff, and caching that follows the
+    /// server's cache headers.
+    ///
+    /// The 20-second timeout is the longest the client waits *without receiving data*, so slow
+    /// but working connections still succeed. With three retries a dead request fails in about
+    /// 1.5 minutes.
     public static let mobile = NetworkConfiguration(
-        timeoutInterval: 60,
+        timeoutInterval: 20,
         retryPolicy: .exponentialBackoff(maxRetries: 3, baseDelay: 1.0),
-        cachePolicy: .returnCacheDataElseLoad
+        cachePolicy: .useProtocolCachePolicy
     )
 }
 
