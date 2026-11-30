@@ -46,8 +46,10 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     private let refreshHandler: TokenRefreshHandler
     private let maxRetryAttempts: Int
 
-    /// Actor to coordinate refresh operations and prevent concurrent refreshes
-    private let coordinator = RefreshCoordinator()
+    /// Coordinates refreshes so only one runs at a time. Shared by every interceptor that uses
+    /// the same token storage, so separate clients (for example, one per DI resolve) still
+    /// refresh only once.
+    private let coordinator: RefreshCoordinator
 
     /// Header key used to track retry attempts
     private static let retryCountHeader = "X-Refresh-Retry-Count"
@@ -67,6 +69,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         self.tokenStorage = tokenStorage
         self.refreshHandler = refreshHandler
         self.maxRetryAttempts = maxRetryAttempts
+        self.coordinator = RefreshCoordinatorRegistry.shared.coordinator(for: tokenStorage)
     }
 
     // MARK: - RequestInterceptor
@@ -157,6 +160,39 @@ private enum SentToken: Sendable {
 /// the refresh handler makes, which lets the interceptor recognise them.
 private enum RefreshContext {
     @TaskLocal static var isRefreshing = false
+}
+
+// MARK: - Refresh Coordinator Registry
+
+/// Hands out one `RefreshCoordinator` per token storage instance.
+/// Entries hold the storage weakly and are dropped once it is deallocated.
+private final class RefreshCoordinatorRegistry: @unchecked Sendable {
+    static let shared = RefreshCoordinatorRegistry()
+
+    private final class Entry {
+        weak var storage: AnyObject?
+        let coordinator: RefreshCoordinator
+        init(storage: AnyObject, coordinator: RefreshCoordinator) {
+            self.storage = storage
+            self.coordinator = coordinator
+        }
+    }
+
+    private let lock = NSLock()
+    private var entries: [ObjectIdentifier: Entry] = [:]
+
+    func coordinator(for storage: TokenStorage) -> RefreshCoordinator {
+        lock.lock()
+        defer { lock.unlock() }
+        entries = entries.filter { $0.value.storage != nil }
+        let key = ObjectIdentifier(storage)
+        if let entry = entries[key], entry.storage === storage {
+            return entry.coordinator
+        }
+        let coordinator = RefreshCoordinator()
+        entries[key] = Entry(storage: storage, coordinator: coordinator)
+        return coordinator
+    }
 }
 
 // MARK: - Refresh Coordinator

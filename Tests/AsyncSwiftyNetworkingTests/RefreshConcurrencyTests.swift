@@ -38,14 +38,13 @@ struct RefreshConcurrencyTests {
         }
         var refreshCount: Int { lock.lock(); defer { lock.unlock() }; return calls }
         var failureCount: Int { lock.lock(); defer { lock.unlock() }; return failures }
-        private func increment(_ counter: inout Int) { lock.lock(); counter += 1; lock.unlock() }
         func refreshToken() async throws -> String {
-            increment(&calls)
+            lock.lock(); calls += 1; lock.unlock()
             try await Task.sleep(nanoseconds: delay)
             if shouldFail { throw RefreshTokenError.refreshTokenExpired }
             return newToken
         }
-        func onRefreshFailure(_ error: Error) async { increment(&failures) }
+        func onRefreshFailure(_ error: Error) async { lock.lock(); failures += 1; lock.unlock() }
     }
 
     /// A server that accepts only `validToken`. Other tokens get a 401 after a per-path delay,
@@ -195,5 +194,39 @@ struct RefreshConcurrencyTests {
 
         #expect(outcome.value == "unauthorized", "request still hanging means the refresh deadlocked")
         #expect(handler.failureCount == 1)
+    }
+
+    // MARK: - Separate clients, one storage (issue #8)
+
+    @Test("Separate clients that share a token storage refresh only once")
+    func separateClientsShareOneRefresh() async throws {
+        let storage = LockedTokenStorage("expired")
+        let handler = CountingRefreshHandler(newToken: "fresh", delayMilliseconds: 100)
+        let server = StubServer(validToken: "fresh", unauthorizedDelaysMilliseconds: ["/a": 5, "/b": 20, "/c": 40])
+        // A new client (and interceptor) per call site, as `di.register` (a factory) creates.
+        let clientA = makeClient(server: server, storage: storage, handler: handler)
+        let clientB = makeClient(server: server, storage: storage, handler: handler)
+        let clientC = makeClient(server: server, storage: storage, handler: handler)
+
+        async let first: TestUserResponse = clientA.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
+        async let second: TestUserResponse = clientB.request(RequestBuilder.get("/b"), baseUrl: "https://api.test.com")
+        async let third: TestUserResponse = clientC.request(RequestBuilder.get("/c"), baseUrl: "https://api.test.com")
+        _ = try await [first, second, third]
+
+        #expect(handler.refreshCount == 1)
+    }
+
+    @Test("Clients with different token storages refresh independently")
+    func differentStoragesRefreshIndependently() async throws {
+        let handler = CountingRefreshHandler(newToken: "fresh", delayMilliseconds: 100)
+        let server = StubServer(validToken: "fresh", unauthorizedDelaysMilliseconds: ["/a": 5, "/b": 5])
+        let clientA = makeClient(server: server, storage: LockedTokenStorage("expired"), handler: handler)
+        let clientB = makeClient(server: server, storage: LockedTokenStorage("expired"), handler: handler)
+
+        async let first: TestUserResponse = clientA.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
+        async let second: TestUserResponse = clientB.request(RequestBuilder.get("/b"), baseUrl: "https://api.test.com")
+        _ = try await [first, second]
+
+        #expect(handler.refreshCount == 2)
     }
 }
