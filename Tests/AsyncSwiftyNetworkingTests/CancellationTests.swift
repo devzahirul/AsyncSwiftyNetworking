@@ -134,4 +134,3 @@ struct CancellationTests {
         #expect(vm.error == nil)
     }
 }
-
