@@ -275,7 +275,6 @@ public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecke
 
     private let accessTokenStorage: KeychainTokenStorage
     private let refreshTokenStorage: KeychainTokenStorage
-    private let queue = DispatchQueue(label: "com.asyncswiftynetworking.extendedtoken", qos: .userInitiated)
 
     public init(
         service: String = Bundle.main.bundleIdentifier ?? "com.app.auth",
@@ -306,6 +305,8 @@ public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecke
         return accessSaved && refreshSaved
     }
 
+    /// Clears the access token only, as `TokenStorage.clear()` requires.
+    /// Use `clearAll()` to end a session.
     public func clear() {
         accessTokenStorage.clear()
     }
