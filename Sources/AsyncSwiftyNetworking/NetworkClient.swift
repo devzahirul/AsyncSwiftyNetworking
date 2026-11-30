@@ -61,9 +61,6 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     // Internal properties for convenience extensions
     internal let storedBaseURL: String?
-    internal let storedHasLoggingInterceptor: Bool
-    internal let storedHasAuthInterceptor: Bool
-    internal let storedHasRefreshInterceptor: Bool
 
     /// Shared decoder to avoid recreating it multiple times.
     public static let defaultDecoder: JSONDecoder = {
@@ -101,9 +98,6 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.requestInterceptors = requestInterceptors
         self.responseInterceptors = responseInterceptors
         self.storedBaseURL = nil
-        self.storedHasLoggingInterceptor = false
-        self.storedHasAuthInterceptor = false
-        self.storedHasRefreshInterceptor = false
     }
 
     /// Internal initializer with full configuration for convenience factory methods.
@@ -113,10 +107,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         decoder: JSONDecoder = URLSessionNetworkClient.defaultDecoder,
         requestInterceptors: [RequestInterceptor] = [],
         responseInterceptors: [ResponseInterceptor] = [],
-        baseURL: String?,
-        hasLoggingInterceptor: Bool,
-        hasAuthInterceptor: Bool,
-        hasRefreshInterceptor: Bool
+        baseURL: String?
     ) {
         self.session = session
         self.configuration = configuration
@@ -124,9 +115,6 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.requestInterceptors = requestInterceptors
         self.responseInterceptors = responseInterceptors
         self.storedBaseURL = baseURL
-        self.storedHasLoggingInterceptor = hasLoggingInterceptor
-        self.storedHasAuthInterceptor = hasAuthInterceptor
-        self.storedHasRefreshInterceptor = hasRefreshInterceptor
     }
 
     // MARK: - Request
@@ -276,7 +264,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
                 throw NetworkError.unauthorized
             }
             // Retry with the original request (interceptors will add new token)
-            return try await perform(request, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
+            // Mark the retry so a 401 on it is reported instead of starting another refresh.
+            var retry = request
+            retry.setValue("true", forHTTPHeaderField: RefreshTokenInterceptor.refreshRetryHeader)
+            return try await perform(retry, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
         }
 
         try validateStatus(of: httpResponse, data: interceptedData)

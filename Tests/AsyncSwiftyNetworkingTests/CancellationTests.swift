@@ -24,10 +24,7 @@ struct CancellationTests {
         let client = URLSessionNetworkClient(
             session: mockSession,
             configuration: .default,
-            baseURL: "https://test.com",
-            hasLoggingInterceptor: false,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: "https://test.com"
         )
         DI.shared.registerSingleton(URLSessionNetworkClient.self, instance: client)
 
@@ -111,10 +108,7 @@ struct CancellationTests {
         let client = URLSessionNetworkClient(
             session: session,
             configuration: .default,
-            baseURL: "https://test.com",
-            hasLoggingInterceptor: false,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: "https://test.com"
         )
         let vm = GenericNetworkViewModel<TestUserResponse>(
             service: GenericNetworkService(RequestBuilder.get("/test"), client: client)

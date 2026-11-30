@@ -13,17 +13,18 @@ public extension URLSessionNetworkClient {
 
     /// Whether this client has a logging interceptor configured
     var hasLoggingInterceptor: Bool {
-        storedHasLoggingInterceptor
+        requestInterceptors.contains { $0 is LoggingInterceptor }
+            || responseInterceptors.contains { $0 is LoggingInterceptor }
     }
 
     /// Whether this client has an auth interceptor configured
     var hasAuthInterceptor: Bool {
-        storedHasAuthInterceptor
+        requestInterceptors.contains { $0 is AuthInterceptor }
     }
 
     /// Whether this client has a refresh token interceptor configured
     var hasRefreshInterceptor: Bool {
-        storedHasRefreshInterceptor
+        responseInterceptors.contains { $0 is RefreshTokenInterceptor }
     }
 
     // MARK: - Quick Setup Factory Methods
@@ -77,10 +78,7 @@ public extension URLSessionNetworkClient {
             configuration: .default,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,
-            baseURL: baseURL,
-            hasLoggingInterceptor: logging,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: baseURL
         )
     }
 
@@ -119,10 +117,7 @@ public extension URLSessionNetworkClient {
             configuration: .default,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,
-            baseURL: baseURL,
-            hasLoggingInterceptor: logging,
-            hasAuthInterceptor: true,
-            hasRefreshInterceptor: true
+            baseURL: baseURL
         )
     }
 
@@ -134,10 +129,7 @@ public extension URLSessionNetworkClient {
             configuration: .mobile,
             requestInterceptors: [],
             responseInterceptors: [],
-            baseURL: baseURL,
-            hasLoggingInterceptor: false,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: baseURL
         )
     }
 
@@ -158,10 +150,7 @@ public extension URLSessionNetworkClient {
             configuration: configuration,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,
-            baseURL: baseURL,
-            hasLoggingInterceptor: false,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: baseURL
         )
     }
 

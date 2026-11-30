@@ -12,10 +12,7 @@ struct NetworkResultTests {
         let client = URLSessionNetworkClient(
             session: mockSession,
             configuration: .default,
-            baseURL: "https://api.example.com",
-            hasLoggingInterceptor: false,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: "https://api.example.com"
         )
 
         let user = TestUserResponse(id: 1, name: "Test", email: nil, statusCode: nil)

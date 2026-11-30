@@ -535,7 +535,7 @@ git tag 1.1.0
 git push origin 1.1.0
 ```
 
-The release workflow runs the full CI suite on the tagged commit. If it passes, it creates the GitHub release with generated notes. Tags such as `1.1.0-beta.1` become pre-releases. Tags that aren't a semantic version, or that point at a commit outside `main`, fail without publishing.
+Before tagging, move the entries under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) to a section for the new version. The release workflow runs the full CI suite on the tagged commit. If it passes, it creates the GitHub release with generated notes. Tags such as `1.1.0-beta.1` become pre-releases. Tags that aren't a semantic version, or that point at a commit outside `main`, fail without publishing.
 
 ---
 
