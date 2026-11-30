@@ -135,4 +135,65 @@ struct RefreshConcurrencyTests {
         #expect(handler.failureCount == 1)
         #expect(storage.currentToken == "expired")
     }
+
+    // MARK: - Refresh endpoint rejected (issue #9)
+
+    /// A refresh handler that calls the refresh endpoint through the same client, the way an
+    /// app using one DI-provided client would.
+    final class SameClientRefreshHandler: TokenRefreshHandler, @unchecked Sendable {
+        private let lock = NSLock()
+        private var storedClient: URLSessionNetworkClient?
+        private var failures = 0
+        var client: URLSessionNetworkClient? {
+            get { lock.lock(); defer { lock.unlock() }; return storedClient }
+            set { lock.lock(); defer { lock.unlock() }; storedClient = newValue }
+        }
+        var failureCount: Int { lock.lock(); defer { lock.unlock() }; return failures }
+        func refreshToken() async throws -> String {
+            let client = try #require(client)
+            let refreshed: TestUserResponse = try await client.request(
+                RequestBuilder.post("/refresh"), baseUrl: "https://api.test.com"
+            )
+            return "token-\(refreshed.id)"
+        }
+        func onRefreshFailure(_ error: Error) async { lock.lock(); failures += 1; lock.unlock() }
+    }
+
+    /// Records how a detached request ended, readable from the test.
+    final class Outcome: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: String?
+        var value: String? { lock.lock(); defer { lock.unlock() }; return stored }
+        func set(_ value: String) { lock.lock(); stored = value; lock.unlock() }
+    }
+
+    @Test("A 401 from the refresh call itself fails instead of waiting on its own refresh")
+    func unauthorizedRefreshCallDoesNotDeadlock() async throws {
+        let storage = LockedTokenStorage("expired")
+        let handler = SameClientRefreshHandler()
+        // Every request is rejected, including the refresh call.
+        let server = StubServer(validToken: "nothing-is-valid", unauthorizedDelaysMilliseconds: [:])
+        let client = makeClient(server: server, storage: storage, handler: handler)
+        handler.client = client
+
+        // Run the request in its own task so a deadlock fails this test instead of hanging the run.
+        let outcome = Outcome()
+        Task {
+            do {
+                let _: TestUserResponse = try await client.request(RequestBuilder.get("/a"), baseUrl: "https://api.test.com")
+                outcome.set("succeeded")
+            } catch let error as NetworkError where error == .unauthorized {
+                outcome.set("unauthorized")
+            } catch {
+                outcome.set("other error: \(error)")
+            }
+        }
+        let deadline = Date().addingTimeInterval(10)
+        while outcome.value == nil && Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        #expect(outcome.value == "unauthorized", "request still hanging means the refresh deadlocked")
+        #expect(handler.failureCount == 1)
+    }
 }

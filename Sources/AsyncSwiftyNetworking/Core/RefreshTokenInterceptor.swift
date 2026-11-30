@@ -106,6 +106,13 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
             return data
         }
 
+        // A 401 on a request made *by* the refresh handler (for example, the refresh endpoint
+        // rejecting an expired refresh token) must not wait for the refresh it is part of:
+        // that refresh would be waiting for this request, so neither would ever finish.
+        if RefreshContext.isRefreshing {
+            throw NetworkError.unauthorized
+        }
+
         let handler = refreshHandler
         do {
             _ = try await coordinator.validToken(replacing: sentToken, storage: tokenStorage) {
@@ -144,6 +151,14 @@ private enum SentToken: Sendable {
     case known(String?)
 }
 
+// MARK: - Refresh Context
+
+/// Marks work done inside a token refresh. Task-local values are inherited by the requests
+/// the refresh handler makes, which lets the interceptor recognise them.
+private enum RefreshContext {
+    @TaskLocal static var isRefreshing = false
+}
+
 // MARK: - Refresh Coordinator
 
 /// Actor that coordinates token refresh operations.
@@ -177,7 +192,10 @@ private actor RefreshCoordinator {
         }
 
         let task = Task<String, Error> {
-            let newToken = try await refresh()
+            // Requests the handler makes inherit this value, so a 401 on them fails fast.
+            let newToken = try await RefreshContext.$isRefreshing.withValue(true) {
+                try await refresh()
+            }
             storage.save(newToken)
             return newToken
         }
