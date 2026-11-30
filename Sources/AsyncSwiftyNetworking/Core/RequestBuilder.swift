@@ -35,6 +35,10 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// Whether this request uses the user's access token. Default is `true`.
     public private(set) var requiresAuthentication: Bool = true
 
+    /// Why the last `body(_:)` value couldn't be encoded, if it couldn't. The client refuses to
+    /// send the request in that case instead of sending it without a body.
+    private(set) var bodyEncodingError: String?
+
     /// Custom encoder for body encoding
     private var encoder: JSONEncoder
 
@@ -121,13 +125,14 @@ public struct RequestBuilder: Endpoint, Sendable {
         return copy
     }
 
-    /// Adds multiple query parameters to the request
+    /// Adds multiple query parameters to the request, sorted by name so the URL is the same
+    /// every time (a Dictionary has no stable order).
     /// - Parameter parameters: Dictionary of query parameters to add
     /// - Returns: A new builder with the query parameters added
     public func queryItems(_ parameters: [String: String]) -> RequestBuilder {
         var copy = self
         var newQueryItems = queryItems ?? []
-        for (key, value) in parameters {
+        for (key, value) in parameters.sorted(by: { $0.key < $1.key }) {
             newQueryItems.append(URLQueryItem(name: key, value: value))
         }
         copy.queryItems = newQueryItems
@@ -139,7 +144,13 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the body set
     public func body<T: Encodable>(_ value: T) -> RequestBuilder {
         var copy = self
-        copy.body = try? encoder.encode(value)
+        do {
+            copy.body = try encoder.encode(value)
+            copy.bodyEncodingError = nil
+        } catch {
+            copy.body = nil
+            copy.bodyEncodingError = String(describing: error)
+        }
         return copy
     }
 
@@ -149,6 +160,7 @@ public struct RequestBuilder: Endpoint, Sendable {
     public func body(_ data: Data) -> RequestBuilder {
         var copy = self
         copy.body = data
+        copy.bodyEncodingError = nil
         return copy
     }
 

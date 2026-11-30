@@ -186,6 +186,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     // MARK: - Private Helpers
 
     private func buildRequest(for endpoint: Endpoint, baseUrl: String) throws -> URLRequest {
+        if let builder = endpoint as? RequestBuilder, let reason = builder.bodyEncodingError {
+            throw NetworkError.underlying("Couldn't encode the request body: \(reason)")
+        }
+
         guard var urlComponents = URLComponents(string: baseUrl) else {
             throw NetworkError.invalidURL
         }
