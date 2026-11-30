@@ -30,11 +30,15 @@ public struct AuthView<Request: Encodable, Response: HTTPResponseDecodable, Form
         form(
             Binding(get: { viewModel.isLoading }, set: { _ in }),
             { request in
-                await viewModel.execute(request)
-                if let response = viewModel.response {
+                // Use this call's own outcome; the view model's `response` may be from an
+                // earlier call.
+                switch await viewModel.execute(request) {
+                case .success(let response):
                     onSuccess(response)
-                } else if let error = viewModel.error {
+                case .failure(let error):
                     onFailure(error)
+                case nil:
+                    break // already in progress, or cancelled
                 }
             }
         )

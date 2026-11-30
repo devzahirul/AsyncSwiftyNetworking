@@ -107,7 +107,7 @@ public enum RetryPolicy: Sendable, Equatable {
             switch networkError {
             case .serverError(let statusCode, _, _):
                 return (500...599).contains(statusCode)
-            case .timeout, .noConnection:
+            case .timeout, .noConnection, .rateLimited:
                 return true
             default:
                 return false
@@ -118,39 +118,101 @@ public enum RetryPolicy: Sendable, Equatable {
     }
 }
 
+// MARK: - Request Safety
+
+public extension RetryPolicy {
+    /// The longest the client waits before a retry, whatever the policy or `Retry-After` says.
+    static let maximumDelay: TimeInterval = 60
+
+    /// HTTP methods that are safe to repeat: sending them twice has the same effect as once.
+    static let idempotentMethods: Set<String> = ["GET", "HEAD", "OPTIONS", "PUT", "DELETE", "TRACE"]
+
+    /// Whether `request` may be sent again after a failure.
+    ///
+    /// A POST or PATCH that timed out or got a 5xx may already have been processed (an order
+    /// placed, a payment taken), so it is retried only when it carries an `Idempotency-Key`
+    /// header, which lets the server recognise the repeat.
+    static func isSafeToRetry(_ request: URLRequest) -> Bool {
+        let method = (request.httpMethod ?? "GET").uppercased()
+        return idempotentMethods.contains(method)
+            || request.value(forHTTPHeaderField: "Idempotency-Key") != nil
+    }
+
+    /// Parses a `Retry-After` header: either a number of seconds or an HTTP date.
+    /// Returns the seconds to wait (never negative), or `nil` if the value is missing or invalid.
+    static func retryAfterInterval(from value: String?, now: Date = Date()) -> TimeInterval? {
+        guard let value = value?.trimmingCharacters(in: .whitespaces), !value.isEmpty else {
+            return nil
+        }
+        if let seconds = TimeInterval(value) {
+            return max(0, seconds)
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        guard let date = formatter.date(from: value) else {
+            return nil
+        }
+        return max(0, date.timeIntervalSince(now))
+    }
+}
+
 // MARK: - Retry Executor
 
-/// Helper actor to execute retry logic with proper concurrency.
-actor RetryExecutor {
+/// Runs a request with retries according to a `RetryPolicy`.
+///
+/// - Only requests that are safe to repeat are retried (see `RetryPolicy.isSafeToRetry`).
+/// - A 429 waits for its `Retry-After` time when the server sends one.
+/// - Backoff delays get random jitter (50–100% of the computed delay), so clients that failed
+///   together don't all retry at the same moment.
+/// - Every delay is capped at `RetryPolicy.maximumDelay`.
+struct RetryExecutor: Sendable {
+
+    /// Waits for the given number of seconds. Injectable so tests don't have to wait.
+    var sleep: @Sendable (TimeInterval) async throws -> Void = { seconds in
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    /// Returns the jitter factor for a backoff delay.
+    var jitter: @Sendable () -> Double = { Double.random(in: 0.5...1.0) }
 
     /// Executes an operation with retry logic based on the given policy.
     /// - Parameters:
     ///   - policy: The retry policy to use.
+    ///   - request: The request being sent, used to decide whether it is safe to repeat.
     ///   - operation: The async operation to execute.
     /// - Returns: The result of the operation.
     func execute<T>(
         with policy: RetryPolicy,
-        operation: @escaping () async throws -> T
+        request: URLRequest,
+        operation: () async throws -> T
     ) async throws -> T {
-        var lastError: Error?
-
-        for attempt in 0...policy.maxRetries {
+        var attempt = 0
+        while true {
             do {
                 return try await operation()
             } catch {
-                lastError = error
-
-                // Check if we should retry
-                guard attempt < policy.maxRetries && policy.shouldRetry(for: error) else {
+                guard attempt < policy.maxRetries,
+                      policy.shouldRetry(for: error),
+                      RetryPolicy.isSafeToRetry(request) else {
                     throw error
                 }
-
-                // Wait before retrying
-                let delay = policy.delay(for: attempt)
-                try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                try await sleep(delay(before: attempt, after: error, policy: policy))
+                attempt += 1
             }
         }
+    }
 
-        throw lastError ?? NetworkError.retryExhausted(attempts: policy.maxRetries)
+    /// The delay before retry number `attempt` (0-based), clamped to `0...maximumDelay`.
+    func delay(before attempt: Int, after error: Error, policy: RetryPolicy) -> TimeInterval {
+        let delay: TimeInterval
+        if case NetworkError.rateLimited(let retryAfter?) = error {
+            delay = retryAfter
+        } else {
+            delay = policy.delay(for: attempt) * jitter()
+        }
+        guard delay.isFinite else { return RetryPolicy.maximumDelay }
+        return min(max(delay, 0), RetryPolicy.maximumDelay)
     }
 }

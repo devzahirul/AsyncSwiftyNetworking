@@ -51,11 +51,12 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     // MARK: - Properties
 
-    private let session: any URLSessionProtocol
-    private let decoder: JSONDecoder
+    // Internal (not private) so the request pipeline in URLSessionNetworkClient+Pipeline.swift can use them.
+    let session: any URLSessionProtocol
+    let decoder: JSONDecoder
     private let configuration: NetworkConfiguration
-    private let requestInterceptors: [RequestInterceptor]
-    private let responseInterceptors: [ResponseInterceptor]
+    let requestInterceptors: [RequestInterceptor]
+    let responseInterceptors: [ResponseInterceptor]
     private let retryExecutor = RetryExecutor()
 
     // Internal properties for convenience extensions
@@ -161,9 +162,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             throw NetworkError.invalidURL
         }
 
-        var existingItems = urlComponents.queryItems ?? []
-        existingItems.append(contentsOf: pagination.queryItems)
-        urlComponents.queryItems = existingItems
+        Self.setQueryItems((urlComponents.queryItems ?? []) + pagination.queryItems, on: &urlComponents)
 
         guard let paginatedURL = urlComponents.url else {
             throw NetworkError.invalidURL
@@ -190,8 +189,20 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         guard var urlComponents = URLComponents(string: baseUrl) else {
             throw NetworkError.invalidURL
         }
-        urlComponents.path = urlComponents.path.appending(endpoint.path)
-        urlComponents.queryItems = endpoint.queryItems
+
+        // A query written into the path ("/search?q=swift") becomes query items.
+        let pathParts = endpoint.path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let endpointPath = pathParts.first.map(String.init) ?? ""
+        let pathQueryItems = pathParts.count > 1
+            ? URLComponents(string: "?" + pathParts[1])?.queryItems ?? []
+            : []
+
+        urlComponents.path = Self.joinPaths(urlComponents.path, endpointPath)
+        // Keep the base URL's own query (for example an API key), then the endpoint's items.
+        Self.setQueryItems(
+            (urlComponents.queryItems ?? []) + pathQueryItems + (endpoint.queryItems ?? []),
+            on: &urlComponents
+        )
 
         guard let url = urlComponents.url else {
             throw NetworkError.invalidURL
@@ -234,7 +245,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             return try await perform(request)
         }
 
-        return try await retryExecutor.execute(with: configuration.retryPolicy) {
+        return try await retryExecutor.execute(with: configuration.retryPolicy, request: request) {
             try await self.perform(request)
         }
     }
@@ -274,109 +285,5 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             url: httpResponse.url,
             duration: Date().timeIntervalSince(startTime)
         )
-    }
-
-    /// Runs the request interceptors in order.
-    private func applyRequestInterceptors(to request: URLRequest) async throws -> URLRequest {
-        var interceptedRequest = request
-        for interceptor in requestInterceptors {
-            interceptedRequest = try await interceptor.intercept(interceptedRequest)
-        }
-        return interceptedRequest
-    }
-
-    /// Headers the client uses to pass per-request settings to interceptors.
-    static let internalHeaderNames = [
-        LoggingInterceptor.loggingEnabledHeader,
-        LoggingInterceptor.logLevelHeader,
-        AuthInterceptor.skipAuthenticationHeader
-    ]
-
-    /// A copy of `request` without the client's internal headers.
-    static func removingInternalHeaders(from request: URLRequest) -> URLRequest {
-        var outgoing = request
-        for name in internalHeaderNames {
-            outgoing.setValue(nil, forHTTPHeaderField: name)
-        }
-        return outgoing
-    }
-
-    /// Sends the request and maps transport errors to `NetworkError`.
-    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let data: Data
-        let response: URLResponse
-
-        do {
-            (data, response) = try await session.data(for: request)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let urlError as URLError {
-            throw NetworkError.from(urlError)
-        } catch {
-            throw NetworkError.underlying(error.localizedDescription)
-        }
-
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw NetworkError.unknown
-        }
-        return (data, httpResponse)
-    }
-
-    /// Runs the response interceptors in order.
-    /// `RefreshTokenError.tokenRefreshed` propagates so `perform` can retry the request.
-    private func applyResponseInterceptors(
-        to data: Data,
-        response: HTTPURLResponse,
-        request: URLRequest
-    ) async throws -> Data {
-        var interceptedData = data
-        for interceptor in responseInterceptors {
-            interceptedData = try await interceptor.intercept(response, data: interceptedData, for: request)
-        }
-        return interceptedData
-    }
-
-    /// Throws the matching `NetworkError` for a status code outside 200...299.
-    private func validateStatus(of response: HTTPURLResponse, data: Data) throws {
-        switch response.statusCode {
-        case 200...299:
-            return
-        case 401:
-            throw NetworkError.unauthorized
-        case 404:
-            throw NetworkError.notFound
-        case 429:
-            let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
-                .flatMap { TimeInterval($0) }
-            throw NetworkError.rateLimited(retryAfter: retryAfter)
-        default:
-            // Try to parse error message from response body
-            let errorMessage = (try? decoder.decode(APIErrorResponse.self, from: data))?.combinedMessage
-            throw NetworkError.serverError(
-                statusCode: response.statusCode,
-                message: errorMessage,
-                data: data
-            )
-        }
-    }
-
-    /// Decodes the response body. `RawDataResponse` gets the raw bytes, and `VoidResponse`
-    /// skips decoding so empty bodies (such as `204 No Content`) succeed.
-    private func decode<T: HTTPResponseDecodable>(_ data: Data, response: HTTPURLResponse) throws -> T {
-        if T.self == VoidResponse.self,
-           let empty = VoidResponse(statusCode: response.statusCode) as? T {
-            return empty
-        }
-        if T.self == RawDataResponse.self,
-           let raw = RawDataResponse(data: data, statusCode: response.statusCode) as? T {
-            return raw
-        }
-        do {
-            var decodedResponse = try decoder.decode(T.self, from: data)
-            decodedResponse.statusCode = response.statusCode
-            return decodedResponse
-        } catch {
-            throw NetworkError.decodingError(error.localizedDescription)
-        }
     }
 }

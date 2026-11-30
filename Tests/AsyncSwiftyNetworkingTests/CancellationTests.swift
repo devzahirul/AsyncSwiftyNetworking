@@ -101,4 +101,36 @@ struct CancellationTests {
             Issue.record("Expected CancellationError, got \(error)")
         }
     }
+
+    /// Regression test for issue #21: a load cancelled the way SwiftUI's `.task` cancels it,
+    /// with URLSession's `URLError(.cancelled)`, must end quietly and stop the spinner.
+    @MainActor
+    @Test("A cancelled load shows no error and stops loading")
+    func cancelledLoadResetsState() async throws {
+        let session = URLSessionCancellationTests.URLSessionLikeSession(delayMilliseconds: 5_000)
+        let client = URLSessionNetworkClient(
+            session: session,
+            configuration: .default,
+            baseURL: "https://test.com",
+            hasLoggingInterceptor: false,
+            hasAuthInterceptor: false,
+            hasRefreshInterceptor: false
+        )
+        let vm = GenericNetworkViewModel<TestUserResponse>(
+            service: GenericNetworkService(RequestBuilder.get("/test"), client: client)
+        )
+
+        let task = Task { await vm.load() }
+        let started = Date().addingTimeInterval(5)
+        while !vm.isLoading && Date() < started {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        #expect(vm.isLoading)
+
+        task.cancel()
+        await task.value
+
+        #expect(vm.isLoading == false)
+        #expect(vm.error == nil)
+    }
 }
