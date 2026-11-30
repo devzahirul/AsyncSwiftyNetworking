@@ -6,6 +6,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     private let path: String
     private let method: HTTPMethod
     private let loggingEnabled: Bool
+    private let requiresAuthentication: Bool
     private let client = LazyNetworkClient()
 
     /// Initialize with HTTP method and path
@@ -14,10 +15,18 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     ///   - path: The endpoint path.
     ///   - loggingEnabled: Whether `LoggingInterceptor` may log these requests. Pass `false`
     ///     for mutations that carry credentials or personal data, such as login or signup.
-    public init(_ method: HTTPMethod, _ path: String, loggingEnabled: Bool = true) {
+    ///   - requiresAuthentication: Whether these requests use the access token. Pass `false`
+    ///     for login and signup, so a wrong password is reported instead of refreshing a token.
+    public init(
+        _ method: HTTPMethod,
+        _ path: String,
+        loggingEnabled: Bool = true,
+        requiresAuthentication: Bool = true
+    ) {
         self.method = method
         self.path = path
         self.loggingEnabled = loggingEnabled
+        self.requiresAuthentication = requiresAuthentication
     }
 
     /// Execute the mutation with request body
@@ -26,6 +35,9 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         var builder = createBuilder().body(request)
         if !loggingEnabled {
             builder = builder.noLogging()
+        }
+        if !requiresAuthentication {
+            builder = builder.noAuthentication()
         }
         return try await resolvedClient.request(builder)
     }

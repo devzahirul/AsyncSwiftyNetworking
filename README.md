@@ -191,8 +191,11 @@ typealias LoginService = GenericMutationService<LoginRequest, LoginResponse>
 ### DI.swift
 
 ```swift
-// loggingEnabled: false keeps the password and token out of the logs
-di.register(LoginService.self) { LoginService(.post, "/auth/login", loggingEnabled: false) }
+// loggingEnabled: false keeps the password and token out of the logs.
+// requiresAuthentication: false reports a wrong password instead of refreshing a token.
+di.register(LoginService.self) {
+    LoginService(.post, "/auth/login", loggingEnabled: false, requiresAuthentication: false)
+}
 ```
 
 ### LoginViewModel.swift (Using AuthState)

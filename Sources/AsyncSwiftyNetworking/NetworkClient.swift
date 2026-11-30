@@ -221,6 +221,11 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             request.setValue(logLevelValue, forHTTPHeaderField: LoggingInterceptor.logLevelHeader)
         }
 
+        // Tell the auth interceptors to leave this request alone.
+        if !endpoint.requiresAuthentication {
+            request.setValue("true", forHTTPHeaderField: AuthInterceptor.skipAuthenticationHeader)
+        }
+
         return request
     }
 
@@ -281,7 +286,11 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     }
 
     /// Headers the client uses to pass per-request settings to interceptors.
-    static let internalHeaderNames = [LoggingInterceptor.loggingEnabledHeader, LoggingInterceptor.logLevelHeader]
+    static let internalHeaderNames = [
+        LoggingInterceptor.loggingEnabledHeader,
+        LoggingInterceptor.logLevelHeader,
+        AuthInterceptor.skipAuthenticationHeader
+    ]
 
     /// A copy of `request` without the client's internal headers.
     static func removingInternalHeaders(from request: URLRequest) -> URLRequest {

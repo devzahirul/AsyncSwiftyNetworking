@@ -78,7 +78,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         // Add fresh token to request (in case it was just refreshed)
         var modifiedRequest = request
 
-        if let token = tokenStorage.currentToken {
+        if !AuthInterceptor.skipsAuthentication(request), let token = tokenStorage.currentToken {
             modifiedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -98,7 +98,12 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     /// changed since the request was sent, another request already refreshed it, so this
     /// one is retried with the new token without refreshing again.
     public func intercept(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws -> Data {
-        try await handle(response, data: data, sentToken: Self.sentToken(in: request))
+        // A 401 from an endpoint that doesn't use the access token (login, signup, refresh)
+        // means the credentials were wrong; refreshing the token can't fix that.
+        if response.statusCode == 401, AuthInterceptor.skipsAuthentication(request) {
+            return data
+        }
+        return try await handle(response, data: data, sentToken: Self.sentToken(in: request))
     }
 
     // MARK: - Private Helpers
@@ -106,6 +111,11 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     private func handle(_ response: HTTPURLResponse, data: Data, sentToken: SentToken) async throws -> Data {
         // Only handle 401 Unauthorized
         guard response.statusCode == 401 else {
+            return data
+        }
+
+        // The request carried no token and none is stored: there is nothing to refresh.
+        if case .known(nil) = sentToken, tokenStorage.currentToken == nil {
             return data
         }
 
