@@ -6,8 +6,10 @@ name: Release
 #
 # 1. The full CI suite (ci.yml) runs on the tagged commit.
 # 2. If it passes, the tag is checked (semantic version, commit on main)
-#    and a GitHub release is created with generated notes. Tags with a
-#    pre-release suffix such as 1.1.0-beta.1 become pre-releases.
+#    and a GitHub release is created. Its notes are the tag's section of
+#    CHANGELOG.md ("## [1.1.0] - ..."); a release without one fails, a
+#    pre-release falls back to generated notes. Tags with a pre-release
+#    suffix such as 1.1.0-beta.1 become pre-releases.
 #
 # Swift Package Manager resolves versions from tags, so the tag itself is what
 # users depend on; the GitHub release adds the notes.
@@ -83,14 +85,45 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          # Everything between "## [TAG]" and the next "## [" heading.
+          awk -v tag="$TAG" '
+            index($0, "## [" tag "]") == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$notes"
+
+          if [ -s "$notes" ]; then
+            echo "file=$notes" >> "$GITHUB_OUTPUT"
+            echo "Release notes:"
+            cat "$notes"
+          elif [ "$PRERELEASE" = "true" ]; then
+            echo "No CHANGELOG.md section for $TAG; using generated notes for this pre-release."
+          else
+            echo "::error::CHANGELOG.md has no section for $TAG. Add '## [$TAG] - <date>' before releasing."
+            exit 1
+          fi
+
       - name: Create GitHub release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
           PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          NOTES_FILE: ${{ steps.notes.outputs.file }}
         run: |
-          flags=(--verify-tag --generate-notes --title "$TAG")
+          flags=(--verify-tag --title "$TAG")
+          if [ -n "$NOTES_FILE" ]; then
+            flags+=(--notes-file "$NOTES_FILE")
+          else
+            flags+=(--generate-notes)
+          fi
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
           fi

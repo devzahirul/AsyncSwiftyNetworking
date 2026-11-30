@@ -6,8 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-> **Versioning note:** one change below is source-breaking (`AuthService` requires a `baseUrl`),
-> so under Semantic Versioning the next release is 2.0.0. Everything else is compatible.
+## [2.0.0] - 2026-11-30
+
+A security and reliability release. It fixes credential leaks in logs and requests, token refresh
+races and deadlocks, unsafe retries, and decoding and URL bugs, and adds a simpler way to build
+clients and decode responses.
+
+**Upgrading:** 2.0 is a major version because of one source-breaking change: `AuthService` now
+requires a `baseUrl`. Everything else is source-compatible, but some defaults changed. See
+[Upgrading from 1.x](README.md#upgrading-from-1x) for what to check.
+
+### Highlights
+- `URLSessionNetworkClient(baseURL:)` and `send(_:)`: create a client for your API once, then
+  decode any `Decodable`, with no `statusCode` boilerplate.
+- Credentials stay out of logs, out of plain-HTTP requests and away from third-party hosts.
+- Token refresh is correct under concurrency, supports rotating refresh tokens and can't deadlock.
+- Retries never repeat a POST or PATCH unless you say it's safe.
 
 ### Security
 - The access token is sent only over HTTPS (plain `http` only to `localhost`), and only to
@@ -24,6 +38,12 @@ All notable changes to this project are documented here. The format follows
 - The example app's TMDB token was removed from source; it is read from `TMDB_BEARER_TOKEN`. (#1)
 
 ### Added
+- `URLSessionNetworkClient(baseURL:session:configuration:decoder:requestInterceptors:responseInterceptors:)`.
+  The public initializer can now set a base URL. (#33)
+- `send(_:as:)` and `send(_:baseUrl:as:)` decode any `Decodable`, including arrays, scalars and
+  models without a `statusCode` property, through the same pipeline as `request`. (#23)
+- `.get(_:)`, `.post(_:)`, `.put(_:)`, `.delete(_:)` and `.patch(_:)` shorthand wherever an
+  `Endpoint` is expected, so `client.send(.get("/users"))` compiles. Before, it didn't.
 - `Endpoint.requiresAuthentication` and `RequestBuilder.noAuthentication()`: endpoints such as
   login send no bearer token, and their 401s don't start a token refresh. (#10)
 - `RequestBuilder.noLogging()` and `.logLevel(_:)`. (#2)
@@ -71,8 +91,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Deprecated
 - `AuthService`, `AuthEndpoint`, the auth request and response models and `UserProfile`
-  storage, which model one app's domain; they will be removed in 2.0. (#6)
+  storage, which model one app's domain; they will be removed in a future major release (#6, #50).
 - `RefreshTokenInterceptor.init(...maxRetryAttempts:...)`; the argument never had an effect. (#11)
+
+### Documentation
+- The README is rewritten for 2.0: a quick start, endpoints, authentication, logging and privacy,
+  retries, errors, uploads, SwiftUI and DI, testing, and an upgrade guide. Every non-SwiftUI
+  example was compiled against the library.
+- The example app reads its TMDB token from the environment, and its README explains the setup.
 
 ### Infrastructure
 - CI runs on every push on macOS runners:
@@ -87,3 +113,7 @@ All notable changes to this project are documented here. The format follows
 ## [1.0.4] and earlier
 
 See the [tags](https://github.com/devzahirul/AsyncSwiftyNetworking/tags) for earlier releases.
+
+[Unreleased]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.0.0...HEAD
+[2.0.0]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/1.0.4...2.0.0
+[1.0.4]: https://github.com/devzahirul/AsyncSwiftyNetworking/releases/tag/1.0.4
