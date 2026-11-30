@@ -1,6 +1,6 @@
 import Foundation
 
-@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
+@available(*, deprecated, message: "App-specific auth code; it will be removed in a future major release. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public enum AuthEndpoint: Endpoint {
     case login(request: LoginRequest)
     case signupStart(request: SignupStartRequest)
