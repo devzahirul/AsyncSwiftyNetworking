@@ -16,7 +16,8 @@ import os.log
 /// through `Endpoint.loggingEnabled` / `Endpoint.logLevel` (or `RequestBuilder.noLogging()` /
 /// `.logLevel(_:)`), and the same setting applies to that request's response.
 ///
-/// The client passes those settings in the `X-Logging-Enabled` and `X-Log-Level` request headers.
+/// The client passes those settings in the `X-Logging-Enabled` and `X-Log-Level` request headers,
+/// and removes both before the request goes over the network.
 public final class LoggingInterceptor: RequestInterceptor, ResponseInterceptor, @unchecked Sendable {
 
     /// Header keys used for per-request logging configuration

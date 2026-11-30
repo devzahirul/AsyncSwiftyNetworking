@@ -243,7 +243,8 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     ) async throws -> NetworkResult<T> {
         let startTime = Date()
         let sentRequest = try await applyRequestInterceptors(to: request)
-        let (data, httpResponse) = try await send(sentRequest)
+        // Internal logging headers are for the interceptors only; never send them.
+        let (data, httpResponse) = try await send(Self.removingInternalHeaders(from: sentRequest))
 
         let interceptedData: Data
         do {
@@ -277,6 +278,18 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             interceptedRequest = try await interceptor.intercept(interceptedRequest)
         }
         return interceptedRequest
+    }
+
+    /// Headers the client uses to pass per-request settings to interceptors.
+    static let internalHeaderNames = [LoggingInterceptor.loggingEnabledHeader, LoggingInterceptor.logLevelHeader]
+
+    /// A copy of `request` without the client's internal headers.
+    static func removingInternalHeaders(from request: URLRequest) -> URLRequest {
+        var outgoing = request
+        for name in internalHeaderNames {
+            outgoing.setValue(nil, forHTTPHeaderField: name)
+        }
+        return outgoing
     }
 
     /// Sends the request and maps transport errors to `NetworkError`.

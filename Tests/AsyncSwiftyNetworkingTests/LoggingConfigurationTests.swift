@@ -21,12 +21,14 @@ struct LoggingConfigurationTests {
         var logLevel: LogLevel { .basic }
     }
 
+    /// The request as the interceptors (and so `LoggingInterceptor`) see it.
     private func sentRequest(for endpoint: Endpoint) async throws -> URLRequest {
         let session = MockURLSession()
         session.mockSuccess(TestUserResponse(id: 1, name: "Test", email: nil))
-        let client = URLSessionNetworkClient(session: session)
+        let recorder = MockRequestInterceptor()
+        let client = URLSessionNetworkClient(session: session, requestInterceptors: [recorder])
         let _: TestUserResponse = try await client.request(endpoint, baseUrl: "https://api.test.com")
-        return try #require(session.capturedRequests.first)
+        return try #require(recorder.interceptedRequests.first)
     }
 
     // MARK: - Endpoint protocol
@@ -102,5 +104,22 @@ struct LoggingConfigurationTests {
         #expect(builder.body == Data("x".utf8))
         #expect(builder.timeoutInterval == 5)
         #expect(builder.headers?["Content-Type"] == "application/json")
+    }
+
+    // MARK: - Internal headers (issue #4)
+
+    @Test("Internal logging headers are never sent to the server")
+    func internalHeadersAreNotSent() async throws {
+        for endpoint in [SensitiveEndpoint() as Endpoint, QuietEndpoint(), TestEndpoint.getUsers] {
+            let session = MockURLSession()
+            session.mockSuccess(TestUserResponse(id: 1, name: "Test", email: nil))
+            let client = URLSessionNetworkClient(session: session)
+            let _: TestUserResponse = try await client.request(endpoint, baseUrl: "https://api.test.com")
+
+            let sent = try #require(session.capturedRequests.first)
+            #expect(sent.value(forHTTPHeaderField: LoggingInterceptor.loggingEnabledHeader) == nil)
+            #expect(sent.value(forHTTPHeaderField: LoggingInterceptor.logLevelHeader) == nil)
+            #expect(sent.value(forHTTPHeaderField: "Accept") == "application/json")
+        }
     }
 }

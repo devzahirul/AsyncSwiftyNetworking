@@ -31,7 +31,8 @@ public protocol ResponseInterceptor: Sendable {
     /// - Parameters:
     ///   - response: The HTTP response.
     ///   - data: The response data.
-    ///   - request: The request as it was sent, after all request interceptors ran.
+    ///   - request: The request after all request interceptors ran. It still carries the
+    ///     client's internal `X-Log-*` headers, which are removed before sending.
     /// - Returns: Potentially modified data.
     func intercept(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws -> Data
 }
