@@ -207,7 +207,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     // MARK: - Private Helpers
 
-    private func buildRequest(for endpoint: Endpoint, baseUrl: String) throws -> URLRequest {
+    func buildRequest(for endpoint: Endpoint, baseUrl: String) throws -> URLRequest {
         if let builder = endpoint as? RequestBuilder, let reason = builder.bodyEncodingError {
             throw NetworkError.underlying("Couldn't encode the request body: \(reason)")
         }
@@ -267,45 +267,24 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
     }
 
     private func performWithRetry<T: HTTPResponseDecodable>(_ request: URLRequest) async throws -> NetworkResult<T> {
-        if configuration.retryPolicy == .none {
-            return try await perform(request)
-        }
+        try await withRetry(request) { try await self.perform(request) }
+    }
 
-        return try await retryExecutor.execute(with: configuration.retryPolicy, request: request) {
-            try await self.perform(request)
+    /// Runs `operation` under the configured retry policy.
+    func withRetry<R>(_ request: URLRequest, _ operation: () async throws -> R) async throws -> R {
+        if configuration.retryPolicy == .none {
+            return try await operation()
         }
+        return try await retryExecutor.execute(with: configuration.retryPolicy, request: request, operation: operation)
     }
 
     /// Maximum number of retry attempts for token refresh
-    private static let maxTokenRefreshRetries = 1
+    static let maxTokenRefreshRetries = 1
 
-    private func perform<T: HTTPResponseDecodable>(
-        _ request: URLRequest,
-        tokenRefreshRetryCount: Int = 0
-    ) async throws -> NetworkResult<T> {
+    private func perform<T: HTTPResponseDecodable>(_ request: URLRequest) async throws -> NetworkResult<T> {
         let startTime = Date()
-        let sentRequest = try await applyRequestInterceptors(to: request)
-        // Internal logging headers are for the interceptors only; never send them.
-        let (data, httpResponse) = try await send(Self.removingInternalHeaders(from: sentRequest))
-
-        let interceptedData: Data
-        do {
-            interceptedData = try await applyResponseInterceptors(to: data, response: httpResponse, request: sentRequest)
-        } catch RefreshTokenError.tokenRefreshed {
-            // Token was successfully refreshed - retry the original request
-            // Use a retry guard to prevent infinite loops
-            guard tokenRefreshRetryCount < Self.maxTokenRefreshRetries else {
-                throw NetworkError.unauthorized
-            }
-            // Retry with the original request (interceptors will add new token)
-            // Mark the retry so a 401 on it is reported instead of starting another refresh.
-            var retry = request
-            retry.setValue("true", forHTTPHeaderField: RefreshTokenInterceptor.refreshRetryHeader)
-            return try await perform(retry, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
-        }
-
-        try validateStatus(of: httpResponse, data: interceptedData)
-        let decodedResponse: T = try decode(interceptedData, response: httpResponse)
+        let (data, httpResponse) = try await exchange(request)
+        let decodedResponse: T = try decode(data, response: httpResponse)
 
         return NetworkResult(
             data: decodedResponse,
@@ -314,5 +293,31 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             url: httpResponse.url,
             duration: Date().timeIntervalSince(startTime)
         )
+    }
+
+    /// Sends a request through the interceptors and checks its status, retrying once after a
+    /// token refresh. Returns the response body as the response interceptors left it.
+    func exchange(_ request: URLRequest, tokenRefreshRetryCount: Int = 0) async throws -> (Data, HTTPURLResponse) {
+        let sentRequest = try await applyRequestInterceptors(to: request)
+        // Internal headers are for the interceptors only; never send them.
+        let (data, httpResponse) = try await transmit(Self.removingInternalHeaders(from: sentRequest))
+
+        let interceptedData: Data
+        do {
+            interceptedData = try await applyResponseInterceptors(to: data, response: httpResponse, request: sentRequest)
+        } catch RefreshTokenError.tokenRefreshed {
+            // Token was successfully refreshed - retry the original request once.
+            guard tokenRefreshRetryCount < Self.maxTokenRefreshRetries else {
+                throw NetworkError.unauthorized
+            }
+            // Mark the retry so a 401 on it is reported instead of starting another refresh.
+            // The request interceptors add the new token.
+            var retry = request
+            retry.setValue("true", forHTTPHeaderField: RefreshTokenInterceptor.refreshRetryHeader)
+            return try await exchange(retry, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
+        }
+
+        try validateStatus(of: httpResponse, data: interceptedData)
+        return (interceptedData, httpResponse)
     }
 }

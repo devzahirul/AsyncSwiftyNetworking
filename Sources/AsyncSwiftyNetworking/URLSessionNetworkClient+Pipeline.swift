@@ -33,7 +33,7 @@ extension URLSessionNetworkClient {
     }
 
     /// Sends the request and maps transport errors to `NetworkError`.
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func transmit(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
 
