@@ -1,11 +1,12 @@
 import Foundation
 
+@available(*, deprecated, message: "App-specific auth code; it will be removed in 2.0. Copy it into your app if you use it. See https://github.com/devzahirul/AsyncSwiftyNetworking/issues/6")
 public enum AuthEndpoint: Endpoint {
     case login(request: LoginRequest)
     case signupStart(request: SignupStartRequest)
     case validateOtp(request: ValidateOtpRequest)
     case signupComplete(request: SignupCompleteRequest)
-    
+
     public var path: String {
         switch self {
         case .login:
@@ -18,14 +19,19 @@ public enum AuthEndpoint: Endpoint {
             return "/signup/complete"
         }
     }
-    
+
     public var method: HTTPMethod {
         switch self {
         case .login, .signupStart, .validateOtp, .signupComplete:
             return .post
         }
     }
-    
+
+    /// Auth requests and responses carry passwords, OTPs and tokens, so they are never logged.
+    public var loggingEnabled: Bool {
+        false
+    }
+
     public var body: Data? {
         let encoder = URLSessionNetworkClient.defaultEncoder
         switch self {

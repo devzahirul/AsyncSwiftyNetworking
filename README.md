@@ -191,7 +191,8 @@ typealias LoginService = GenericMutationService<LoginRequest, LoginResponse>
 ### DI.swift
 
 ```swift
-di.register(LoginService.self) { LoginService(.post, "/auth/login") }
+// loggingEnabled: false keeps the password and token out of the logs
+di.register(LoginService.self) { LoginService(.post, "/auth/login", loggingEnabled: false) }
 ```
 
 ### LoginViewModel.swift (Using AuthState)
@@ -362,6 +363,26 @@ class MyRefreshHandler: TokenRefreshHandler {
 }
 ```
 
+### LoggingInterceptor (Built-in)
+
+Logs requests and responses through OSLog. Enable it in debug builds only:
+
+```swift
+#if DEBUG
+let logging = LoggingInterceptor(level: .verbose)
+#endif
+```
+
+Before anything is logged, it replaces these values with `REDACTED`:
+
+- **Header values:** `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key` and similar.
+- **Query parameters:** `api_key`, `access_token`, `token` and similar.
+- **JSON and form-encoded body fields:** `password`, `token`, `refresh_token`, `otp` and similar.
+
+Multipart and binary bodies are never logged, and long bodies are truncated. You can change all three lists, and the length limit, in the initializer.
+
+The interceptor's `level` is a ceiling. Each request can lower it, or turn logging off with `noLogging()` or `loggingEnabled = false` (see Request Builder below), and its response follows the same setting.
+
 ### Custom Interceptor
 
 ```swift
@@ -466,6 +487,30 @@ let results: SearchResponse = try await client.request(
         .query("q", "swift")
         .header("X-API-Key", apiKey)
 )
+
+// Sensitive requests: keep credentials and personal data out of the logs
+let session: SessionResponse = try await client.request(
+    .post("/auth/login")
+        .body(credentials)
+        .noLogging()
+)
+
+// Or log only the method, URL and status code
+let orders: OrderList = try await client.request(.get("/orders").logLevel(.basic))
+```
+
+For `Endpoint` enums, return `false` from `loggingEnabled` (or a lower `logLevel`) for the cases that carry credentials:
+
+```swift
+enum AccountEndpoint: Endpoint {
+    case login(Credentials), profile
+
+    var loggingEnabled: Bool {
+        if case .login = self { return false }
+        return true
+    }
+    // path, method, body …
+}
 ```
 
 ---

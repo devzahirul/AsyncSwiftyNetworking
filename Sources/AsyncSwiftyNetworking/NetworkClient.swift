@@ -1,43 +1,5 @@
 import Foundation
 
-// MARK: - API Error Response
-
-/// Standard error response structure from APIs
-internal struct APIErrorResponse: Decodable, Sendable {
-    let message: String?
-    let code: String?
-    let details: [String: String]?
-    let errors: [String: [String]]?
-
-    var combinedMessage: String? {
-        var parts: [String] = []
-
-        if let message, !message.isEmpty {
-            parts.append(message)
-        }
-
-        if let errors, !errors.isEmpty {
-            let formatted = errors.keys.sorted().compactMap { key -> String? in
-                guard let messages = errors[key], !messages.isEmpty else {
-                    return nil
-                }
-                return "\(key): \(messages.joined(separator: " "))"
-            }
-            parts.append(contentsOf: formatted)
-        }
-
-        if let details, !details.isEmpty {
-            let formatted = details.keys.sorted().map { key in
-                let value = details[key] ?? ""
-                return value.isEmpty ? key : "\(key): \(value)"
-            }
-            parts.append(contentsOf: formatted)
-        }
-
-        return parts.isEmpty ? nil : parts.joined(separator: "\n")
-    }
-}
-
 // MARK: - Network Client Protocol
 
 /// A protocol that defines the behavior of a network client.
@@ -49,15 +11,19 @@ public protocol NetworkClient: Sendable {
     ///   - baseUrl: The base URL for the API.
     /// - Returns: The decoded response.
     func request<T: HTTPResponseDecodable>(_ endpoint: Endpoint, baseUrl: String) async throws -> T
-    
+
     /// Performs a paginated request.
     /// - Parameters:
     ///   - endpoint: The endpoint to request.
     ///   - baseUrl: The base URL for the API.
     ///   - pagination: The pagination parameters.
     /// - Returns: A paginated response containing the decoded items.
-    func requestPaginated<T: Decodable>(_ endpoint: Endpoint, baseUrl: String, pagination: PaginationParams) async throws -> PaginatedResponse<T>
-    
+    func requestPaginated<T: Decodable>(
+        _ endpoint: Endpoint,
+        baseUrl: String,
+        pagination: PaginationParams
+    ) async throws -> PaginatedResponse<T>
+
     /// Uploads files with multipart/form-data.
     /// - Parameters:
     ///   - endpoint: The endpoint to upload to.
@@ -82,38 +48,38 @@ public protocol NetworkClient: Sendable {
 /// A concrete implementation of `NetworkClient` using `URLSession`.
 /// Supports dependency injection for testing, configurable retry policies, and interceptor chains.
 public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
-    
+
     // MARK: - Properties
-    
+
     private let session: any URLSessionProtocol
     private let decoder: JSONDecoder
     private let configuration: NetworkConfiguration
     private let requestInterceptors: [RequestInterceptor]
     private let responseInterceptors: [ResponseInterceptor]
     private let retryExecutor = RetryExecutor()
-    
+
     // Internal properties for convenience extensions
-    internal let _baseURL: String?
-    internal let _hasLoggingInterceptor: Bool
-    internal let _hasAuthInterceptor: Bool
-    internal let _hasRefreshInterceptor: Bool
-    
+    internal let storedBaseURL: String?
+    internal let storedHasLoggingInterceptor: Bool
+    internal let storedHasAuthInterceptor: Bool
+    internal let storedHasRefreshInterceptor: Bool
+
     /// Shared decoder to avoid recreating it multiple times.
     public static let defaultDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return decoder
     }()
-    
+
     /// Shared encoder to avoid recreating it multiple times.
     public static let defaultEncoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         return encoder
     }()
-    
+
     // MARK: - Initialization
-    
+
     /// Creates a new URLSessionNetworkClient.
     /// - Parameters:
     ///   - session: The URLSession to use. Accepts any `URLSessionProtocol` for testing.
@@ -133,12 +99,12 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.decoder = decoder
         self.requestInterceptors = requestInterceptors
         self.responseInterceptors = responseInterceptors
-        self._baseURL = nil
-        self._hasLoggingInterceptor = false
-        self._hasAuthInterceptor = false
-        self._hasRefreshInterceptor = false
+        self.storedBaseURL = nil
+        self.storedHasLoggingInterceptor = false
+        self.storedHasAuthInterceptor = false
+        self.storedHasRefreshInterceptor = false
     }
-    
+
     /// Internal initializer with full configuration for convenience factory methods.
     internal init(
         session: any URLSessionProtocol = URLSession.shared,
@@ -156,37 +122,14 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.decoder = decoder
         self.requestInterceptors = requestInterceptors
         self.responseInterceptors = responseInterceptors
-        self._baseURL = baseURL
-        self._hasLoggingInterceptor = hasLoggingInterceptor
-        self._hasAuthInterceptor = hasAuthInterceptor
-        self._hasRefreshInterceptor = hasRefreshInterceptor
+        self.storedBaseURL = baseURL
+        self.storedHasLoggingInterceptor = hasLoggingInterceptor
+        self.storedHasAuthInterceptor = hasAuthInterceptor
+        self.storedHasRefreshInterceptor = hasRefreshInterceptor
     }
-    
-    /// Convenience initializer with common interceptors.
-    /// - Parameter enableLogging: Whether to enable request/response logging.
-    /// - Returns: A configured URLSessionNetworkClient instance.
-    public static func withDefaultInterceptors(
-        enableLogging: Bool = true,
-        configuration: NetworkConfiguration = .default
-    ) -> URLSessionNetworkClient {
-        var requestInterceptors: [RequestInterceptor] = [AuthInterceptor()]
-        var responseInterceptors: [ResponseInterceptor] = []
-        
-        if enableLogging {
-            let loggingInterceptor = LoggingInterceptor(level: .verbose)
-            requestInterceptors.append(loggingInterceptor)
-            responseInterceptors.append(loggingInterceptor)
-        }
-        
-        return URLSessionNetworkClient(
-            configuration: configuration,
-            requestInterceptors: requestInterceptors,
-            responseInterceptors: responseInterceptors
-        )
-    }
-    
+
     // MARK: - Request
-    
+
     public func request<T: HTTPResponseDecodable>(_ endpoint: Endpoint, baseUrl: String) async throws -> T {
         let request = try buildRequest(for: endpoint, baseUrl: baseUrl)
         let result: NetworkResult<T> = try await performWithRetry(request)
@@ -202,64 +145,68 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         let request = try buildRequest(for: endpoint, baseUrl: baseUrl)
         return try await performWithRetry(request)
     }
-    
+
     // MARK: - Paginated Request
-    
-    public func requestPaginated<T: Decodable>(_ endpoint: Endpoint, baseUrl: String, pagination: PaginationParams) async throws -> PaginatedResponse<T> {
+
+    public func requestPaginated<T: Decodable>(
+        _ endpoint: Endpoint,
+        baseUrl: String,
+        pagination: PaginationParams
+    ) async throws -> PaginatedResponse<T> {
         var request = try buildRequest(for: endpoint, baseUrl: baseUrl)
-        
+
         // Append pagination query items
         guard let url = request.url,
               var urlComponents = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw NetworkError.invalidURL
         }
-        
+
         var existingItems = urlComponents.queryItems ?? []
         existingItems.append(contentsOf: pagination.queryItems)
         urlComponents.queryItems = existingItems
-        
+
         guard let paginatedURL = urlComponents.url else {
             throw NetworkError.invalidURL
         }
-        
+
         request.url = paginatedURL
         let result: NetworkResult<PaginatedResponse<T>> = try await performWithRetry(request)
         return result.data
     }
-    
+
     // MARK: - Upload
-    
+
     public func upload<T: HTTPResponseDecodable>(_ endpoint: Endpoint, baseUrl: String, formData: MultipartFormData) async throws -> T {
         var request = try buildRequest(for: endpoint, baseUrl: baseUrl)
         request.httpBody = formData.finalize()
         request.setValue(formData.contentType, forHTTPHeaderField: "Content-Type")
-        
+
         return (try await performWithRetry(request)).data
     }
-    
+
     // MARK: - Private Helpers
-    
+
     private func buildRequest(for endpoint: Endpoint, baseUrl: String) throws -> URLRequest {
         guard var urlComponents = URLComponents(string: baseUrl) else {
             throw NetworkError.invalidURL
         }
         urlComponents.path = urlComponents.path.appending(endpoint.path)
         urlComponents.queryItems = endpoint.queryItems
-        
+
         guard let url = urlComponents.url else {
             throw NetworkError.invalidURL
         }
-        
+
         var request = URLRequest(url: url)
         request.httpMethod = endpoint.method.rawValue
         request.httpBody = endpoint.body
         request.timeoutInterval = endpoint.timeoutInterval ?? configuration.timeoutInterval
         request.cachePolicy = configuration.cachePolicy
-        
+
         endpoint.headers?.forEach { key, value in
             request.setValue(value, forHTTPHeaderField: key)
         }
-        
+
         // Add per-request logging configuration
         if !endpoint.loggingEnabled {
             request.setValue("false", forHTTPHeaderField: LoggingInterceptor.loggingEnabledHeader)
@@ -273,38 +220,72 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             }
             request.setValue(logLevelValue, forHTTPHeaderField: LoggingInterceptor.logLevelHeader)
         }
-        
+
         return request
     }
-    
+
     private func performWithRetry<T: HTTPResponseDecodable>(_ request: URLRequest) async throws -> NetworkResult<T> {
         if configuration.retryPolicy == .none {
             return try await perform(request)
         }
-        
+
         return try await retryExecutor.execute(with: configuration.retryPolicy) {
             try await self.perform(request)
         }
     }
-    
+
     /// Maximum number of retry attempts for token refresh
     private static let maxTokenRefreshRetries = 1
-    
-    private func perform<T: HTTPResponseDecodable>(_ request: URLRequest, tokenRefreshRetryCount: Int = 0) async throws -> NetworkResult<T> {
+
+    private func perform<T: HTTPResponseDecodable>(
+        _ request: URLRequest,
+        tokenRefreshRetryCount: Int = 0
+    ) async throws -> NetworkResult<T> {
         let startTime = Date()
-        
-        // Apply request interceptors
+        let sentRequest = try await applyRequestInterceptors(to: request)
+        let (data, httpResponse) = try await send(sentRequest)
+
+        let interceptedData: Data
+        do {
+            interceptedData = try await applyResponseInterceptors(to: data, response: httpResponse, request: sentRequest)
+        } catch RefreshTokenError.tokenRefreshed {
+            // Token was successfully refreshed - retry the original request
+            // Use a retry guard to prevent infinite loops
+            guard tokenRefreshRetryCount < Self.maxTokenRefreshRetries else {
+                throw NetworkError.unauthorized
+            }
+            // Retry with the original request (interceptors will add new token)
+            return try await perform(request, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
+        }
+
+        try validateStatus(of: httpResponse, data: interceptedData)
+        let decodedResponse: T = try decode(interceptedData, response: httpResponse)
+
+        return NetworkResult(
+            data: decodedResponse,
+            statusCode: httpResponse.statusCode,
+            headers: httpResponse.allHeaderFields as? [String: String] ?? [:],
+            url: httpResponse.url,
+            duration: Date().timeIntervalSince(startTime)
+        )
+    }
+
+    /// Runs the request interceptors in order.
+    private func applyRequestInterceptors(to request: URLRequest) async throws -> URLRequest {
         var interceptedRequest = request
         for interceptor in requestInterceptors {
             interceptedRequest = try await interceptor.intercept(interceptedRequest)
         }
-        
-        // Perform request with error handling
+        return interceptedRequest
+    }
+
+    /// Sends the request and maps transport errors to `NetworkError`.
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
-        
+
         do {
-            (data, response) = try await session.data(for: interceptedRequest)
+            (data, response) = try await session.data(for: request)
         } catch is CancellationError {
             throw CancellationError()
         } catch let urlError as URLError {
@@ -312,75 +293,63 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         } catch {
             throw NetworkError.underlying(error.localizedDescription)
         }
-        
+
         guard let httpResponse = response as? HTTPURLResponse else {
             throw NetworkError.unknown
         }
-        
-        // Apply response interceptors
+        return (data, httpResponse)
+    }
+
+    /// Runs the response interceptors in order.
+    /// `RefreshTokenError.tokenRefreshed` propagates so `perform` can retry the request.
+    private func applyResponseInterceptors(
+        to data: Data,
+        response: HTTPURLResponse,
+        request: URLRequest
+    ) async throws -> Data {
         var interceptedData = data
         for interceptor in responseInterceptors {
-            do {
-                interceptedData = try await interceptor.intercept(httpResponse, data: interceptedData)
-            } catch RefreshTokenError.tokenRefreshed {
-                // Token was successfully refreshed - retry the original request
-                // Use a retry guard to prevent infinite loops
-                guard tokenRefreshRetryCount < Self.maxTokenRefreshRetries else {
-                    throw NetworkError.unauthorized
-                }
-                // Retry with the original request (interceptors will add new token)
-                return try await perform(request, tokenRefreshRetryCount: tokenRefreshRetryCount + 1)
-            }
+            interceptedData = try await interceptor.intercept(response, data: interceptedData, for: request)
         }
-        
-        // Handle specific status codes
-        switch httpResponse.statusCode {
+        return interceptedData
+    }
+
+    /// Throws the matching `NetworkError` for a status code outside 200...299.
+    private func validateStatus(of response: HTTPURLResponse, data: Data) throws {
+        switch response.statusCode {
         case 200...299:
-            break // Success, continue to decode
+            return
         case 401:
             throw NetworkError.unauthorized
         case 404:
             throw NetworkError.notFound
         case 429:
-            let retryAfter = httpResponse.value(forHTTPHeaderField: "Retry-After")
+            let retryAfter = response.value(forHTTPHeaderField: "Retry-After")
                 .flatMap { TimeInterval($0) }
             throw NetworkError.rateLimited(retryAfter: retryAfter)
         default:
             // Try to parse error message from response body
-            var errorMessage: String?
-            if let errorResponse = try? decoder.decode(APIErrorResponse.self, from: interceptedData) {
-                errorMessage = errorResponse.combinedMessage
-            }
+            let errorMessage = (try? decoder.decode(APIErrorResponse.self, from: data))?.combinedMessage
             throw NetworkError.serverError(
-                statusCode: httpResponse.statusCode,
+                statusCode: response.statusCode,
                 message: errorMessage,
-                data: interceptedData
+                data: data
             )
         }
-        
-        // Decode response
+    }
+
+    /// Decodes the response body, or wraps the raw bytes when `T` is `RawDataResponse`.
+    private func decode<T: HTTPResponseDecodable>(_ data: Data, response: HTTPURLResponse) throws -> T {
+        if T.self == RawDataResponse.self,
+           let raw = RawDataResponse(data: data, statusCode: response.statusCode) as? T {
+            return raw
+        }
         do {
-            var decodedResponse: T
-            
-            if T.self == RawDataResponse.self {
-                decodedResponse = RawDataResponse(data: interceptedData, statusCode: httpResponse.statusCode) as! T
-            } else {
-                decodedResponse = try decoder.decode(T.self, from: interceptedData)
-                decodedResponse.statusCode = httpResponse.statusCode
-            }
-            
-            let duration = Date().timeIntervalSince(startTime)
-            
-            return NetworkResult(
-                data: decodedResponse,
-                statusCode: httpResponse.statusCode,
-                headers: httpResponse.allHeaderFields as? [String: String] ?? [:],
-                url: httpResponse.url,
-                duration: duration
-            )
+            var decodedResponse = try decoder.decode(T.self, from: data)
+            decodedResponse.statusCode = response.statusCode
+            return decodedResponse
         } catch {
             throw NetworkError.decodingError(error.localizedDescription)
         }
     }
 }
-

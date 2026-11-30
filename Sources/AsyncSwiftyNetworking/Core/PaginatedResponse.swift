@@ -8,14 +8,14 @@ public struct PaginatedResponse<T: Decodable>: HTTPResponseDecodable {
     public let page: Int
     public let totalPages: Int
     public let totalItems: Int
-    
+
     public var hasNextPage: Bool {
         return page < totalPages
     }
-    
+
     // HTTPResponseDecodable
     public var statusCode: Int?
-    
+
     enum CodingKeys: String, CodingKey {
         case data
         case page
@@ -30,12 +30,12 @@ public struct PaginatedResponse<T: Decodable>: HTTPResponseDecodable {
 public struct PaginationParams {
     public let page: Int
     public let pageSize: Int
-    
+
     public init(page: Int = 1, pageSize: Int = 20) {
         self.page = page
         self.pageSize = pageSize
     }
-    
+
     public var queryItems: [URLQueryItem] {
         return [
             URLQueryItem(name: "page", value: "\(page)"),

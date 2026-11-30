@@ -3,10 +3,10 @@ import SwiftUI
 /// A SwiftUI view that handles loading, error, and content states automatically
 /// Works with GenericNetworkViewModel<T>
 public struct NetworkDataView<T: HTTPResponseDecodable, Content: View>: View {
-    
+
     @ObservedObject private var viewModel: GenericNetworkViewModel<T>
     private let content: (T) -> Content
-    
+
     /// Initialize with a ViewModel and content builder
     /// - Parameters:
     ///   - viewModel: The GenericNetworkViewModel to observe
@@ -18,7 +18,7 @@ public struct NetworkDataView<T: HTTPResponseDecodable, Content: View>: View {
         self.viewModel = viewModel
         self.content = content
     }
-    
+
     public var body: some View {
         Group {
             if viewModel.isLoading && viewModel.data == nil {
@@ -46,10 +46,10 @@ public struct NetworkDataView<T: HTTPResponseDecodable, Content: View>: View {
 
 /// A SwiftUI view for lists that handles loading, error, and content states
 public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View {
-    
+
     @ObservedObject private var viewModel: GenericListViewModel<T>
     private let row: (T) -> Row
-    
+
     public init(
         _ viewModel: GenericListViewModel<T>,
         @ViewBuilder row: @escaping (T) -> Row
@@ -57,7 +57,7 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
         self.viewModel = viewModel
         self.row = row
     }
-    
+
     public var body: some View {
         Group {
             if viewModel.isLoading && viewModel.items.isEmpty {
@@ -92,23 +92,23 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
 public struct NetworkErrorView: View {
     let error: NetworkError
     let onRetry: () -> Void
-    
+
     public init(error: NetworkError, onRetry: @escaping () -> Void) {
         self.error = error
         self.onRetry = onRetry
     }
-    
+
     public var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 48))
                 .foregroundColor(.secondary)
-            
+
             Text(error.userMessage)
                 .font(.headline)
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)
-            
+
             if let buttonTitle = error.recoveryAction.buttonTitle {
                 Button(buttonTitle, action: onRetry)
                     .buttonStyle(.borderedProminent)

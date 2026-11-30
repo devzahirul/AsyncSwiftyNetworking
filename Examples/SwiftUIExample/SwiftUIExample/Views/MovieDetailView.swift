@@ -8,7 +8,7 @@ struct MovieDetailView: View {
     let movieId: Int
     @StateObject private var vm = MovieDetailViewModel()
     @StateObject private var videosVM = VideosViewModel()
-    
+
     var body: some View {
         ScrollView {
             if vm.isLoading && vm.data == nil {
@@ -38,7 +38,7 @@ struct MovieDetailView: View {
             await loadVideos()
         }
     }
-    
+
     private func loadMovie() async {
         let service = MovieDetailService(
             .get("/movie/\(movieId)")
@@ -47,7 +47,7 @@ struct MovieDetailView: View {
         vm.setService(service)
         await vm.load()
     }
-    
+
     private func loadVideos() async {
         let service = VideosService(
             .get("/movie/\(movieId)/videos")
@@ -64,11 +64,11 @@ struct MovieDetailContent: View {
     let movie: MovieDetail
     let videos: VideosResponse?
     @State private var showingTrailer = false
-    
+
     private var trailer: Video? {
         videos?.results.first { $0.isTrailer } ?? videos?.results.first
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Trailer Player or Backdrop
@@ -79,7 +79,7 @@ struct MovieDetailContent: View {
                 AsyncImage(url: movie.backdropURL) { image in
                     image
                         .resizable()
-                        .aspectRatio(contentMode: .fill)
+                        .scaledToFill()
                 } placeholder: {
                     Rectangle()
                         .fill(Color.gray.opacity(0.3))
@@ -87,7 +87,7 @@ struct MovieDetailContent: View {
                 .frame(height: 220)
                 .clipped()
             }
-            
+
             // Content
             VStack(alignment: .leading, spacing: 16) {
                 // Title & Rating
@@ -95,7 +95,7 @@ struct MovieDetailContent: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(movie.title)
                             .font(.title.bold())
-                        
+
                         if let tagline = movie.tagline, !tagline.isEmpty {
                             Text(tagline)
                                 .font(.subheadline)
@@ -103,9 +103,9 @@ struct MovieDetailContent: View {
                                 .italic()
                         }
                     }
-                    
+
                     Spacer()
-                    
+
                     VStack {
                         HStack {
                             Image(systemName: "star.fill")
@@ -118,7 +118,7 @@ struct MovieDetailContent: View {
                             .foregroundColor(.secondary)
                     }
                 }
-                
+
                 // Genres
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
@@ -133,16 +133,16 @@ struct MovieDetailContent: View {
                         }
                     }
                 }
-                
+
                 // Info Row
                 HStack(spacing: 24) {
                     InfoItem(icon: "clock", title: "Runtime", value: movie.formattedRuntime)
                     InfoItem(icon: "calendar", title: "Release", value: movie.releaseDate ?? "N/A")
                     InfoItem(icon: "globe", title: "Language", value: movie.originalLanguage.uppercased())
                 }
-                
+
                 Divider()
-                
+
                 // Overview
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Overview")
@@ -151,16 +151,16 @@ struct MovieDetailContent: View {
                         .font(.body)
                         .foregroundColor(.secondary)
                 }
-                
+
                 Divider()
-                
+
                 // Stats
                 HStack(spacing: 24) {
                     InfoItem(icon: "dollarsign.circle", title: "Budget", value: movie.formattedBudget)
                     InfoItem(icon: "chart.bar", title: "Revenue", value: movie.formattedRevenue)
                     InfoItem(icon: "checkmark.seal", title: "Status", value: movie.status)
                 }
-                
+
                 // Collection
                 if let collection = movie.belongsToCollection {
                     Divider()
@@ -171,20 +171,20 @@ struct MovieDetailContent: View {
                             AsyncImage(url: URL(string: "https://image.tmdb.org/t/p/w200\(collection.posterPath ?? "")")) { image in
                                 image
                                     .resizable()
-                                    .aspectRatio(contentMode: .fill)
+                                    .scaledToFill()
                             } placeholder: {
                                 Rectangle()
                                     .fill(Color.gray.opacity(0.3))
                             }
                             .frame(width: 60, height: 90)
                             .cornerRadius(8)
-                            
+
                             Text(collection.name)
                                 .font(.subheadline.bold())
                         }
                     }
                 }
-                
+
                 // Production Companies
                 if !movie.productionCompanies.isEmpty {
                     Divider()
@@ -212,20 +212,20 @@ struct MovieDetailContent: View {
 struct TrailerThumbnail: View {
     let video: Video
     @Binding var showingTrailer: Bool
-    
+
     var body: some View {
         ZStack {
             AsyncImage(url: video.thumbnailURL) { image in
                 image
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .scaledToFill()
             } placeholder: {
                 Rectangle()
                     .fill(Color.gray.opacity(0.3))
             }
             .frame(height: 220)
             .clipped()
-            
+
             // Play Button Overlay
             Button {
                 showingTrailer = true
@@ -234,13 +234,13 @@ struct TrailerThumbnail: View {
                     Circle()
                         .fill(.black.opacity(0.6))
                         .frame(width: 70, height: 70)
-                    
+
                     Image(systemName: "play.fill")
                         .font(.title)
                         .foregroundColor(.white)
                 }
             }
-            
+
             // Trailer Label
             VStack {
                 Spacer()
@@ -265,7 +265,7 @@ struct YouTubePlayerSheet: View {
     let url: URL
     let title: String
     @Environment(\.dismiss) var dismiss
-    
+
     var body: some View {
         NavigationStack {
             WebView(url: url)
@@ -286,13 +286,13 @@ struct YouTubePlayerSheet: View {
 
 struct WebView: UIViewRepresentable {
     let url: URL
-    
+
     func makeUIView(context: Context) -> WKWebView {
         let webView = WKWebView()
         webView.configuration.allowsInlineMediaPlayback = true
         return webView
     }
-    
+
     func updateUIView(_ webView: WKWebView, context: Context) {
         let request = URLRequest(url: url)
         webView.load(request)
@@ -305,7 +305,7 @@ struct InfoItem: View {
     let icon: String
     let title: String
     let value: String
-    
+
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: icon)

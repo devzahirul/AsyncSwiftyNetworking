@@ -2,12 +2,12 @@ import SwiftUI
 
 /// AuthView - Generic authentication view with success/failure callbacks
 public struct AuthView<Request: Encodable, Response: HTTPResponseDecodable, Form: View>: View {
-    
+
     @ObservedObject private var viewModel: GenericMutationViewModel<Request, Response>
     private let form: (Binding<Bool>, @escaping (Request) async -> Void) -> Form
     private let onSuccess: (Response) -> Void
     private let onFailure: (NetworkError) -> Void
-    
+
     /// Initialize AuthView
     /// - Parameters:
     ///   - viewModel: The mutation ViewModel
@@ -25,7 +25,7 @@ public struct AuthView<Request: Encodable, Response: HTTPResponseDecodable, Form
         self.onSuccess = onSuccess
         self.onFailure = onFailure
     }
-    
+
     public var body: some View {
         form(
             Binding(get: { viewModel.isLoading }, set: { _ in }),
@@ -48,7 +48,7 @@ public struct AuthContainer<Content: View>: View {
     @Binding var isLoggedIn: Bool
     let loginView: () -> Content
     let homeView: () -> AnyView
-    
+
     public init(
         isLoggedIn: Binding<Bool>,
         @ViewBuilder loginView: @escaping () -> Content,
@@ -58,7 +58,7 @@ public struct AuthContainer<Content: View>: View {
         self.loginView = loginView
         self.homeView = { AnyView(homeView()) }
     }
-    
+
     public var body: some View {
         if isLoggedIn {
             homeView()

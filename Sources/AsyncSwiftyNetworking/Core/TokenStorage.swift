@@ -8,13 +8,13 @@ import Foundation
 public protocol TokenStorage: AnyObject, Sendable {
     /// The current auth token, if any.
     var currentToken: String? { get }
-    
+
     /// Saves a token.
     /// - Parameter token: The token to save.
     /// - Returns: Whether the save was successful.
     @discardableResult
     func save(_ token: String) -> Bool
-    
+
     /// Clears the stored token.
     func clear()
 }
@@ -27,7 +27,7 @@ public protocol TokenStorage: AnyObject, Sendable {
 public final class TokenStorageContainer: @unchecked Sendable {
     private static let lock = NSLock()
     private static var _shared: TokenStorage = KeychainTokenStorage()
-    
+
     public static var shared: TokenStorage {
         get {
             lock.lock()

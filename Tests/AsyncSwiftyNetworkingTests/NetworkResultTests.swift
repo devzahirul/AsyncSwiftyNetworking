@@ -4,7 +4,7 @@ import Foundation
 
 @Suite("NetworkResult Tests")
 struct NetworkResultTests {
-    
+
     @Test("Captures metadata correctly")
     func testCapturesMetadata() async throws {
         // Given
@@ -17,22 +17,22 @@ struct NetworkResultTests {
             hasAuthInterceptor: false,
             hasRefreshInterceptor: false
         )
-        
+
         let user = TestUserResponse(id: 1, name: "Test", email: nil, statusCode: nil)
-        
+
         // Configure mock session
         mockSession.mockSuccess(
-            user, 
-            statusCode: 200, 
+            user,
+            statusCode: 200,
             headers: ["X-Custom": "Value"]
         )
-        
+
         // When
         let result: NetworkResult<TestUserResponse> = try await client.requestWithMetadata(
-            RequestBuilder.get("/users/1"), 
+            RequestBuilder.get("/users/1"),
             baseUrl: "https://api.example.com"
         )
-        
+
         // Then
         #expect(result.statusCode == 200)
         #expect(result.url?.absoluteString == "https://api.example.com/users/1")

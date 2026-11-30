@@ -3,31 +3,55 @@ import Foundation
 // MARK: - URLSessionNetworkClient Convenience Extensions
 
 public extension URLSessionNetworkClient {
-    
+
     // MARK: - Properties for Test Introspection
-    
+
     /// The configured base URL, if any
     var baseURL: String? {
-        _baseURL
+        storedBaseURL
     }
-    
+
     /// Whether this client has a logging interceptor configured
     var hasLoggingInterceptor: Bool {
-        _hasLoggingInterceptor
+        storedHasLoggingInterceptor
     }
-    
+
     /// Whether this client has an auth interceptor configured
     var hasAuthInterceptor: Bool {
-        _hasAuthInterceptor
+        storedHasAuthInterceptor
     }
-    
+
     /// Whether this client has a refresh token interceptor configured
     var hasRefreshInterceptor: Bool {
-        _hasRefreshInterceptor
+        storedHasRefreshInterceptor
     }
-    
+
     // MARK: - Quick Setup Factory Methods
-    
+
+    /// Convenience initializer with common interceptors.
+    /// - Parameter enableLogging: Whether to enable request/response logging. Default is `false`;
+    ///   turn it on for debug builds only.
+    /// - Returns: A configured URLSessionNetworkClient instance.
+    public static func withDefaultInterceptors(
+        enableLogging: Bool = false,
+        configuration: NetworkConfiguration = .default
+    ) -> URLSessionNetworkClient {
+        var requestInterceptors: [RequestInterceptor] = [AuthInterceptor()]
+        var responseInterceptors: [ResponseInterceptor] = []
+
+        if enableLogging {
+            let loggingInterceptor = LoggingInterceptor(level: .verbose)
+            requestInterceptors.append(loggingInterceptor)
+            responseInterceptors.append(loggingInterceptor)
+        }
+
+        return URLSessionNetworkClient(
+            configuration: configuration,
+            requestInterceptors: requestInterceptors,
+            responseInterceptors: responseInterceptors
+        )
+    }
+
     /// Creates a client with minimal configuration - perfect for quick prototyping
     /// - Parameters:
     ///   - baseURL: The base URL for all requests
@@ -41,13 +65,13 @@ public extension URLSessionNetworkClient {
     ) -> URLSessionNetworkClient {
         var requestInterceptors: [RequestInterceptor] = []
         var responseInterceptors: [ResponseInterceptor] = []
-        
+
         if logging {
             let loggingInterceptor = LoggingInterceptor(level: .verbose)
             requestInterceptors.append(loggingInterceptor)
             responseInterceptors.append(loggingInterceptor)
         }
-        
+
         return URLSessionNetworkClient(
             session: session,
             configuration: .default,
@@ -59,7 +83,7 @@ public extension URLSessionNetworkClient {
             hasRefreshInterceptor: false
         )
     }
-    
+
     /// Creates a client with authentication support including auto token refresh
     /// - Parameters:
     ///   - baseURL: The base URL for all requests
@@ -78,16 +102,16 @@ public extension URLSessionNetworkClient {
             tokenStorage: tokenStorage,
             refreshHandler: refreshHandler
         )
-        
+
         var requestInterceptors: [RequestInterceptor] = [authInterceptor, refreshInterceptor]
         var responseInterceptors: [ResponseInterceptor] = [refreshInterceptor]
-        
+
         if logging {
             let loggingInterceptor = LoggingInterceptor(level: .verbose)
             requestInterceptors.append(loggingInterceptor)
             responseInterceptors.append(loggingInterceptor)
         }
-        
+
         return URLSessionNetworkClient(
             configuration: .default,
             requestInterceptors: requestInterceptors,
@@ -98,7 +122,7 @@ public extension URLSessionNetworkClient {
             hasRefreshInterceptor: true
         )
     }
-    
+
     /// Creates a client optimized for mobile networks with retry support
     /// - Parameter baseURL: The base URL for all requests
     /// - Returns: A configured URLSessionNetworkClient with mobile optimizations
@@ -113,7 +137,7 @@ public extension URLSessionNetworkClient {
             hasRefreshInterceptor: false
         )
     }
-    
+
     /// Creates a custom client with user-provided interceptors
     /// - Parameters:
     ///   - baseURL: The base URL for all requests
@@ -137,17 +161,17 @@ public extension URLSessionNetworkClient {
             hasRefreshInterceptor: false
         )
     }
-    
+
     /// Performs a request using the configured base URL
     /// - Parameter endpoint: The endpoint to request
     /// - Returns: The decoded response
     func request<T: HTTPResponseDecodable>(_ endpoint: Endpoint) async throws -> T {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         return try await request(endpoint, baseUrl: baseURL)
     }
-    
+
     /// Performs a request and returns a Result (non-throwing alternative)
     /// - Parameter endpoint: The endpoint to request
     /// - Returns: Result containing either the decoded response or a NetworkError
@@ -161,45 +185,45 @@ public extension URLSessionNetworkClient {
             return .failure(.underlying(error.localizedDescription))
         }
     }
-    
+
     /// Performs a paginated request using the configured base URL
     /// - Parameters:
     ///   - endpoint: The endpoint to request
     ///   - pagination: The pagination parameters
     /// - Returns: A paginated response containing the decoded items
     func requestPaginated<T: Decodable>(_ endpoint: Endpoint, pagination: PaginationParams) async throws -> PaginatedResponse<T> {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         return try await requestPaginated(endpoint, baseUrl: baseURL, pagination: pagination)
     }
-    
+
     /// Performs an upload using the configured base URL
     /// - Parameters:
     ///   - endpoint: The endpoint to upload to
     ///   - formData: The multipart form data
     /// - Returns: The decoded response
     func upload<T: HTTPResponseDecodable>(_ endpoint: Endpoint, formData: MultipartFormData) async throws -> T {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         return try await upload(endpoint, baseUrl: baseURL, formData: formData)
     }
-    
+
     /// Performs a request expecting no response body (for 204 No Content, etc.)
     /// - Parameter endpoint: The endpoint to request
     func requestVoid(_ endpoint: Endpoint) async throws {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         let _: VoidResponse = try await request(endpoint, baseUrl: baseURL)
     }
-    
+
     /// Performs a request and returns raw Data (no decoding)
     /// - Parameter endpoint: The endpoint to request
     /// - Returns: The raw response data
     func requestData(_ endpoint: Endpoint) async throws -> Data {
-        guard let baseURL = _baseURL else {
+        guard let baseURL = storedBaseURL else {
             throw NetworkError.invalidURL
         }
         let response: RawDataResponse = try await request(endpoint, baseUrl: baseURL)
@@ -213,13 +237,13 @@ public extension URLSessionNetworkClient {
 public struct RawDataResponse: HTTPResponseDecodable {
     public let data: Data
     public var statusCode: Int?
-    
+
     public init(from decoder: Decoder) throws {
         // This won't actually be used - we need a different approach
         self.data = Data()
         self.statusCode = nil
     }
-    
+
     init(data: Data, statusCode: Int?) {
         self.data = data
         self.statusCode = statusCode
@@ -229,9 +253,8 @@ public struct RawDataResponse: HTTPResponseDecodable {
 /// Response type for void requests (no body expected)
 public struct VoidResponse: HTTPResponseDecodable {
     public var statusCode: Int?
-    
+
     public init(from decoder: Decoder) throws {
         self.statusCode = nil
     }
 }
-

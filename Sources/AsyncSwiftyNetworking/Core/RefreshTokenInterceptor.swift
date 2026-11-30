@@ -9,7 +9,7 @@ public protocol TokenRefreshHandler: Sendable {
     /// - Returns: The new access token.
     /// - Throws: An error if refresh fails (e.g., refresh token expired, requires re-login).
     func refreshToken() async throws -> String
-    
+
     /// Called when token refresh fails permanently.
     /// Use this to trigger logout or re-authentication flow.
     func onRefreshFailure(_ error: Error) async
@@ -23,7 +23,8 @@ public protocol TokenRefreshHandler: Sendable {
 /// Features:
 /// - Automatic token refresh on 401 responses
 /// - Thread-safe: Only one refresh at a time (other requests wait)
-/// - Configurable max retry attempts
+/// - A 401 for a token that has already been replaced retries with the new token
+///   instead of refreshing again (important for servers that rotate refresh tokens)
 /// - Proper error handling and logout callback
 ///
 /// Usage:
@@ -38,21 +39,21 @@ public protocol TokenRefreshHandler: Sendable {
 /// )
 /// ```
 public final class RefreshTokenInterceptor: RequestInterceptor, ResponseInterceptor, @unchecked Sendable {
-    
+
     // MARK: - Properties
-    
+
     private let tokenStorage: TokenStorage
     private let refreshHandler: TokenRefreshHandler
     private let maxRetryAttempts: Int
-    
+
     /// Actor to coordinate refresh operations and prevent concurrent refreshes
     private let coordinator = RefreshCoordinator()
-    
+
     /// Header key used to track retry attempts
     private static let retryCountHeader = "X-Refresh-Retry-Count"
-    
+
     // MARK: - Initialization
-    
+
     /// Creates a new RefreshTokenInterceptor.
     /// - Parameters:
     ///   - tokenStorage: Storage for saving the refreshed token.
@@ -67,55 +68,80 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         self.refreshHandler = refreshHandler
         self.maxRetryAttempts = maxRetryAttempts
     }
-    
+
     // MARK: - RequestInterceptor
-    
+
     public func intercept(_ request: URLRequest) async throws -> URLRequest {
         // Add fresh token to request (in case it was just refreshed)
         var modifiedRequest = request
-        
+
         if let token = tokenStorage.currentToken {
             modifiedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        
+
         return modifiedRequest
     }
-    
+
     // MARK: - ResponseInterceptor
-    
+
+    /// Handles a 401 without knowing which token the request carried, so it always
+    /// refreshes (unless a refresh is already running). `URLSessionNetworkClient` calls
+    /// `intercept(_:data:for:)` instead.
     public func intercept(_ response: HTTPURLResponse, data: Data) async throws -> Data {
+        try await handle(response, data: data, sentToken: .unknown)
+    }
+
+    /// Handles a 401 knowing which token the request carried. If the stored token has
+    /// changed since the request was sent, another request already refreshed it, so this
+    /// one is retried with the new token without refreshing again.
+    public func intercept(_ response: HTTPURLResponse, data: Data, for request: URLRequest) async throws -> Data {
+        try await handle(response, data: data, sentToken: Self.sentToken(in: request))
+    }
+
+    // MARK: - Private Helpers
+
+    private func handle(_ response: HTTPURLResponse, data: Data, sentToken: SentToken) async throws -> Data {
         // Only handle 401 Unauthorized
         guard response.statusCode == 401 else {
             return data
         }
-        
-        // Check if we've already retried
-        // Note: This is tracked via the coordinator's pending request mechanism
-        
-        // Attempt to refresh the token
-        // Capture refreshHandler directly to avoid potential issues with class lifecycle
+
         let handler = refreshHandler
         do {
-            let newToken = try await coordinator.refreshIfNeeded {
-                return try await handler.refreshToken()
+            _ = try await coordinator.validToken(replacing: sentToken, storage: tokenStorage) {
+                try await handler.refreshToken()
             }
-            
-            // Save the new token
-            tokenStorage.save(newToken)
-            
-            // Throw a special error to signal retry is needed
-            throw RefreshTokenError.tokenRefreshed
-            
-        } catch RefreshTokenError.tokenRefreshed {
-            // Re-throw to signal the request should be retried
-            throw RefreshTokenError.tokenRefreshed
-            
         } catch {
             // Refresh failed - notify handler and throw unauthorized
             await refreshHandler.onRefreshFailure(error)
             throw NetworkError.unauthorized
         }
+
+        // Signal the client to retry; the request interceptor adds the new token.
+        throw RefreshTokenError.tokenRefreshed
     }
+
+    /// The bearer token a request was sent with.
+    private static func sentToken(in request: URLRequest) -> SentToken {
+        guard let value = request.value(forHTTPHeaderField: "Authorization") else {
+            return .known(nil)
+        }
+        let prefix = "bearer "
+        guard value.count > prefix.count, value.lowercased().hasPrefix(prefix) else {
+            return .unknown
+        }
+        return .known(String(value.dropFirst(prefix.count)))
+    }
+}
+
+// MARK: - Sent Token
+
+/// Which access token a failed request carried.
+private enum SentToken: Sendable {
+    /// The request isn't available, or it used a non-bearer `Authorization` header.
+    case unknown
+    /// The request carried this bearer token, or no token (`nil`).
+    case known(String?)
 }
 
 // MARK: - Refresh Coordinator
@@ -123,42 +149,41 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
 /// Actor that coordinates token refresh operations.
 /// Ensures only one refresh happens at a time; other requests wait for it.
 private actor RefreshCoordinator {
-    
-    private var isRefreshing = false
+
     private var refreshTask: Task<String, Error>?
-    
-    /// Performs a token refresh, or waits for an in-progress refresh.
-    /// - Parameter refresh: The refresh operation to perform.
-    /// - Returns: The new access token.
-    func refreshIfNeeded(_ refresh: @escaping () async throws -> String) async throws -> String {
-        // If already refreshing, wait for the existing task
+
+    /// Returns a token to retry with after a request failed with 401.
+    ///
+    /// - If a refresh is already running, waits for it.
+    /// - If the stored token is different from the one the request was sent with, the token
+    ///   has already been refreshed: returns it without refreshing again.
+    /// - Otherwise runs `refresh`, saves the new token, and returns it.
+    ///
+    /// The new token is saved before the refresh task finishes, so any 401 handled after
+    /// that point sees the new token and doesn't start another refresh.
+    func validToken(
+        replacing sentToken: SentToken,
+        storage: TokenStorage,
+        refresh: @escaping @Sendable () async throws -> String
+    ) async throws -> String {
         if let existingTask = refreshTask {
             return try await existingTask.value
         }
-        
-        // Start a new refresh
-        isRefreshing = true
-        
-        // Note: No [weak self] needed - actors manage their own lifecycle
-        // and Tasks within actors are automatically cancelled when the actor deinitializes
-        let task = Task {
-            do {
-                let result = try await refresh()
-                await self.completeRefresh()
-                return result
-            } catch {
-                await self.completeRefresh()
-                throw error
-            }
+
+        if case .known(let sent) = sentToken,
+           let current = storage.currentToken,
+           current != sent {
+            return current
         }
-        
+
+        let task = Task<String, Error> {
+            let newToken = try await refresh()
+            storage.save(newToken)
+            return newToken
+        }
         refreshTask = task
+        defer { refreshTask = nil }
         return try await task.value
-    }
-    
-    private func completeRefresh() {
-        isRefreshing = false
-        refreshTask = nil
     }
 }
 
@@ -180,11 +205,11 @@ public enum RefreshTokenError: Error {
 public protocol ExtendedTokenStorage: TokenStorage {
     /// The current refresh token, if any.
     var refreshToken: String? { get }
-    
+
     /// Saves both access and refresh tokens.
     @discardableResult
     func save(accessToken: String, refreshToken: String) -> Bool
-    
+
     /// Clears all tokens.
     func clearAll()
 }
@@ -193,11 +218,11 @@ public protocol ExtendedTokenStorage: TokenStorage {
 
 /// Extended keychain storage that stores both access and refresh tokens.
 public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecked Sendable {
-    
+
     private let accessTokenStorage: KeychainTokenStorage
     private let refreshTokenStorage: KeychainTokenStorage
     private let queue = DispatchQueue(label: "com.asyncswiftynetworking.extendedtoken", qos: .userInitiated)
-    
+
     public init(
         service: String = Bundle.main.bundleIdentifier ?? "com.app.auth",
         accessTokenAccount: String = "access_token",
@@ -206,31 +231,31 @@ public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecke
         self.accessTokenStorage = KeychainTokenStorage(service: service, account: accessTokenAccount)
         self.refreshTokenStorage = KeychainTokenStorage(service: service, account: refreshTokenAccount)
     }
-    
+
     public var currentToken: String? {
         accessTokenStorage.currentToken
     }
-    
+
     public var refreshToken: String? {
         refreshTokenStorage.currentToken
     }
-    
+
     @discardableResult
     public func save(_ token: String) -> Bool {
         accessTokenStorage.save(token)
     }
-    
+
     @discardableResult
     public func save(accessToken: String, refreshToken: String) -> Bool {
         let accessSaved = accessTokenStorage.save(accessToken)
         let refreshSaved = refreshTokenStorage.save(refreshToken)
         return accessSaved && refreshSaved
     }
-    
+
     public func clear() {
         accessTokenStorage.clear()
     }
-    
+
     public func clearAll() {
         accessTokenStorage.clear()
         refreshTokenStorage.clear()

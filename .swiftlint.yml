@@ -1,0 +1,27 @@
+# SwiftLint configuration. CI runs `swiftlint lint --strict`, so every warning fails the build.
+
+included:
+  - Sources
+  - Tests
+  - Examples
+  - Package.swift
+
+excluded:
+  - .build
+  - Tests/iOSTestHost/iOSTestHost.xcodeproj
+  - Examples/SwiftUIExample/SwiftUIExample.xcodeproj
+
+line_length:
+  warning: 140
+  error: 200
+  ignores_urls: true
+  ignores_comments: true
+
+identifier_name:
+  excluded:
+    - id
+    - vm # conventional name for a SwiftUI view's view model
+
+type_name:
+  excluded:
+    - DI # public API; renaming it would break every user
