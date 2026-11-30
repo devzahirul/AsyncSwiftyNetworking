@@ -1,12 +1,17 @@
 name: Release
 
-# Pushing a version tag on main publishes a release:
+# A release is published in one of two ways:
 #
-#   git tag 1.1.0 && git push origin 1.1.0
+# - Push a version tag on main:
+#     git tag 1.1.0 && git push origin 1.1.0
+# - Or, without a local clone (for example from a phone): Actions > Release >
+#   Run workflow, on main, with the version. The workflow creates the tag on
+#   main's current commit.
 #
-# 1. The full CI suite (ci.yml) runs on the tagged commit.
-# 2. If it passes, the tag is checked (semantic version, commit on main)
-#    and a GitHub release is created. Its notes are the tag's section of
+# 1. The full CI suite (ci.yml) runs on the commit being released.
+# 2. If it passes, the version is checked (semantic version, commit on main,
+#    and for a manual run, a tag that doesn't exist yet) and a GitHub release
+#    is created. Its notes are the tag's section of
 #    CHANGELOG.md ("## [1.1.0] - ..."); a release without one fails, a
 #    pre-release falls back to generated notes. Tags with a pre-release
 #    suffix such as 1.1.0-beta.1 become pre-releases.
@@ -19,6 +24,12 @@ name: Release
 # tag pushes, so a version tag always runs the real release.)
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 2.1.0 (no "v"). Run from main.
+        required: true
+        type: string
   push:
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
@@ -58,13 +69,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check the tag
+      - name: Check the version
         id: tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          # publish: "tag" for a pushed tag, "dispatch" for a manual run, "" for a dry run.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            tag="$INPUT_VERSION"
+            publish=dispatch
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag="$GITHUB_REF_NAME"
+            publish=tag
           else
             tag="0.0.0-dry-run"
+            publish=""
           fi
 
           if ! printf '%s' "$tag" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
@@ -72,8 +91,19 @@ jobs:
             exit 1
           fi
 
-          if [ "$GITHUB_REF_TYPE" = "tag" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag '$tag' points at a commit that is not on main"
+          if [ "$publish" = "dispatch" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Run the release workflow from main, not $GITHUB_REF"
+              exit 1
+            fi
+            if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+              echo "::error::Tag '$tag' already exists; pick a new version"
+              exit 1
+            fi
+          fi
+
+          if [ -n "$publish" ] && ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Version '$tag' points at a commit that is not on main"
             exit 1
           fi
 
@@ -82,8 +112,11 @@ jobs:
             *) prerelease=false ;;
           esac
 
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "publish=$publish"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Extract release notes from CHANGELOG.md
         id: notes
@@ -111,14 +144,21 @@ jobs:
           fi
 
       - name: Create GitHub release
-        if: github.ref_type == 'tag'
+        if: steps.tag.outputs.publish != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
+          PUBLISH: ${{ steps.tag.outputs.publish }}
           PRERELEASE: ${{ steps.tag.outputs.prerelease }}
           NOTES_FILE: ${{ steps.notes.outputs.file }}
         run: |
-          flags=(--verify-tag --title "$TAG")
+          if [ "$PUBLISH" = "dispatch" ]; then
+            # Creates the tag on the commit CI just tested. A tag created with
+            # the workflow's token doesn't start another run of this workflow.
+            flags=(--target "$GITHUB_SHA" --title "$TAG")
+          else
+            flags=(--verify-tag --title "$TAG")
+          fi
           if [ -n "$NOTES_FILE" ]; then
             flags+=(--notes-file "$NOTES_FILE")
           else
@@ -130,12 +170,12 @@ jobs:
           gh release create "$TAG" "${flags[@]}"
 
       - name: Dry run summary
-        if: github.ref_type != 'tag'
+        if: steps.tag.outputs.publish == ''
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           {
             echo "### Release dry run"
             echo "CI passed and the release checks ran with tag \`$TAG\`."
-            echo "Pushing a version tag on main creates the GitHub release."
+            echo "Pushing a version tag on main, or running this workflow from main, creates the GitHub release."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -425,9 +425,10 @@ To release:
    git tag 2.1.0
    git push origin 2.1.0
    ```
-3. The release workflow runs the full CI suite on the tag. If it passes, the workflow publishes the GitHub release, using that version's changelog section as the release notes.
+   No local clone (on a phone, say)? Open **Actions → Release → Run workflow** on GitHub, choose `main`, and enter the version. The workflow creates the tag itself.
+3. The release workflow runs the full CI suite on that commit. If it passes, the workflow publishes the GitHub release, using that version's changelog section as the release notes.
 
-Tags like `2.1.0-beta.1` become pre-releases. Tags that aren't a semantic version, or that point at a commit outside `main`, fail without publishing.
+Tags like `2.1.0-beta.1` become pre-releases. Versions that aren't a semantic version, that point at a commit outside `main`, or (for a manual run) whose tag already exists, fail without publishing.
 
 ## License
 
