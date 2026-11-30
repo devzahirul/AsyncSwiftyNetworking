@@ -19,44 +19,43 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
     }
 
     /// Execute mutation - override onSuccess/onFailure for custom behavior
-    public func execute(_ request: Request) async {
-        guard !isLoading else { return }
+    ///
+    /// - Returns: The outcome of this call, or `nil` if it didn't run (a mutation was already in
+    ///   progress) or was cancelled. Use it instead of reading `response` / `error` afterwards,
+    ///   which describe the latest call only.
+    @discardableResult
+    public func execute(_ request: Request) async -> Result<Response, NetworkError>? {
+        guard !isLoading else { return nil }
 
         isLoading = true
         error = nil
         isSuccess = false
+        // Clear the previous call's response, so a failure never looks like a success.
+        response = nil
+        defer { isLoading = false }
 
         // Yield to let SwiftUI render loading state
         await Task.yield()
 
-        // Run network work on background thread
-        let result: Result<Response, Error> = await Task.detached(priority: .userInitiated) { [self] in
-            do {
-                let response = try await self.getService().execute(request)
-                return .success(response)
-            } catch {
-                return .failure(error)
-            }
-        }.value
-
-        switch result {
-        case .success(let response):
+        do {
+            // GenericMutationService runs the request off the main actor. Awaiting it directly
+            // (rather than in a detached task) keeps it cancellable with the calling task.
+            let response = try await getService().execute(request)
             self.response = response
             isSuccess = true
             await onSuccess(response)
-        case .failure(let error):
-            if error is CancellationError {
-                // Ignored
-            } else if let networkError = error as? NetworkError {
-                self.error = networkError
-                await onFailure(networkError)
-            } else {
-                self.error = .unknown
-                await onFailure(.unknown)
+            return .success(response)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            let networkError = error as? NetworkError ?? .underlying(error.localizedDescription)
+            if networkError == .cancelled {
+                return nil
             }
+            self.error = networkError
+            await onFailure(networkError)
+            return .failure(networkError)
         }
-
-        isLoading = false
     }
 
     /// Override for custom success handling
