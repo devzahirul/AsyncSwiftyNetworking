@@ -161,9 +161,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             throw NetworkError.invalidURL
         }
 
-        var existingItems = urlComponents.queryItems ?? []
-        existingItems.append(contentsOf: pagination.queryItems)
-        urlComponents.queryItems = existingItems
+        Self.setQueryItems((urlComponents.queryItems ?? []) + pagination.queryItems, on: &urlComponents)
 
         guard let paginatedURL = urlComponents.url else {
             throw NetworkError.invalidURL
@@ -190,8 +188,20 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         guard var urlComponents = URLComponents(string: baseUrl) else {
             throw NetworkError.invalidURL
         }
-        urlComponents.path = urlComponents.path.appending(endpoint.path)
-        urlComponents.queryItems = endpoint.queryItems
+
+        // A query written into the path ("/search?q=swift") becomes query items.
+        let pathParts = endpoint.path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let endpointPath = pathParts.first.map(String.init) ?? ""
+        let pathQueryItems = pathParts.count > 1
+            ? URLComponents(string: "?" + pathParts[1])?.queryItems ?? []
+            : []
+
+        urlComponents.path = Self.joinPaths(urlComponents.path, endpointPath)
+        // Keep the base URL's own query (for example an API key), then the endpoint's items.
+        Self.setQueryItems(
+            (urlComponents.queryItems ?? []) + pathQueryItems + (endpoint.queryItems ?? []),
+            on: &urlComponents
+        )
 
         guard let url = urlComponents.url else {
             throw NetworkError.invalidURL
