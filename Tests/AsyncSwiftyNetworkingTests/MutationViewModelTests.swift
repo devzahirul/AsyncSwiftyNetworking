@@ -30,10 +30,7 @@ final class MutationViewModelTests: XCTestCase {
         DI.shared.reset()
         let client = URLSessionNetworkClient(
             session: ScriptedSession(statuses: statuses),
-            baseURL: "https://api.test.com",
-            hasLoggingInterceptor: false,
-            hasAuthInterceptor: false,
-            hasRefreshInterceptor: false
+            baseURL: "https://api.test.com"
         )
         DI.shared.registerSingleton(URLSessionNetworkClient.self, instance: client)
         return GenericMutationViewModel(service: GenericMutationService(.post, "/login"))

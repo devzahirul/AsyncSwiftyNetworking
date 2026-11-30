@@ -149,6 +149,34 @@ final class ConvenienceFactoryTests: XCTestCase {
             XCTAssertEqual(error, .notFound)
         }
     }
+
+    // MARK: - Introspection reflects the real interceptors (issue #34)
+
+    func testCustomClientReportsItsInterceptors() {
+        let logging = LoggingInterceptor(level: .basic)
+        let client = URLSessionNetworkClient.custom(
+            baseURL: "https://api.example.com",
+            requestInterceptors: [AuthInterceptor(storage: MockTokenStorage()), logging],
+            responseInterceptors: [logging]
+        )
+        XCTAssertTrue(client.hasLoggingInterceptor)
+        XCTAssertTrue(client.hasAuthInterceptor)
+        XCTAssertFalse(client.hasRefreshInterceptor)
+    }
+
+    func testPublicInitializerReportsItsInterceptors() {
+        let refresh = RefreshTokenInterceptor(tokenStorage: MockTokenStorage(), refreshHandler: MockTokenRefreshHandler())
+        let client = URLSessionNetworkClient(requestInterceptors: [refresh], responseInterceptors: [refresh])
+        XCTAssertTrue(client.hasRefreshInterceptor)
+        XCTAssertFalse(client.hasLoggingInterceptor)
+    }
+
+    func testDefaultInterceptorsFactoryReportsAuthButNoLogging() {
+        let client = URLSessionNetworkClient.withDefaultInterceptors()
+        XCTAssertTrue(client.hasAuthInterceptor)
+        XCTAssertFalse(client.hasLoggingInterceptor, "logging is off unless asked for")
+        XCTAssertTrue(URLSessionNetworkClient.withDefaultInterceptors(enableLogging: true).hasLoggingInterceptor)
+    }
 }
 
 // Note: MockTokenStorage and MockTokenRefreshHandler are defined in Mocks/Mocks.swift
