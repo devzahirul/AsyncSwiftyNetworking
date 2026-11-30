@@ -417,13 +417,11 @@ DI.configure { di in
     let loggingInterceptor = LoggingInterceptor(level: .verbose)
     
     // Register client with custom interceptors
-    di.register(URLSessionNetworkClient.self) {
-        URLSessionNetworkClient(
-            configuration: .default,
-            requestInterceptors: [authInterceptor, apiKeyInterceptor, loggingInterceptor],
-            responseInterceptors: [loggingInterceptor]
-        )
-    }
+    di.registerSingleton(URLSessionNetworkClient.self, instance: URLSessionNetworkClient(
+        baseURL: URL(string: "https://api.example.com")!,
+        requestInterceptors: [authInterceptor, apiKeyInterceptor, loggingInterceptor],
+        responseInterceptors: [loggingInterceptor]
+    ))
 }
 ```
 
@@ -466,9 +464,8 @@ di.register(URLSessionNetworkClient.self) {
     let authInterceptor = AuthInterceptor(storage: storage)
     
     return URLSessionNetworkClient(
-        configuration: .default,
-        requestInterceptors: [defaultHeaders, authInterceptor],
-        responseInterceptors: []
+        baseURL: URL(string: di.baseURL)!,
+        requestInterceptors: [defaultHeaders, authInterceptor]
     )
 }
 ```
