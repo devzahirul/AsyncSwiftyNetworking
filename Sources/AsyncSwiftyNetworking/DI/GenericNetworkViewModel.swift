@@ -33,6 +33,13 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
 
         isLoading = true
         error = nil
+        // However this load ends (finished, failed or cancelled), stop showing the spinner,
+        // unless a newer load has taken over.
+        defer {
+            if currentLoadID == loadID {
+                isLoading = false
+            }
+        }
 
         // Yield to let SwiftUI render loading state
         await Task.yield()
@@ -47,6 +54,8 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
             data = try await resolvedService.fetch()
         } catch is CancellationError {
             // Ignored - user navigated away or called cancel()
+        } catch NetworkError.cancelled {
+            // Also a cancellation, not a failure to show the user
         } catch let networkError as NetworkError {
             if currentLoadID == loadID {
                 error = networkError
@@ -55,10 +64,6 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
             if currentLoadID == loadID {
                 self.error = .underlying(error.localizedDescription)
             }
-        }
-
-        if !Task.isCancelled && currentLoadID == loadID {
-            isLoading = false
         }
     }
 
@@ -135,6 +140,13 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
 
         isLoading = true
         error = nil
+        // However this load ends (finished, failed or cancelled), stop showing the spinner,
+        // unless a newer load has taken over.
+        defer {
+            if currentLoadID == loadID {
+                isLoading = false
+            }
+        }
 
         // Yield to let SwiftUI render loading state
         await Task.yield()
@@ -149,6 +161,8 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
             items = try await resolvedService.fetch()
         } catch is CancellationError {
             // Ignored - user navigated away or called cancel()
+        } catch NetworkError.cancelled {
+            // Also a cancellation, not a failure to show the user
         } catch let networkError as NetworkError {
             if currentLoadID == loadID {
                 error = networkError
@@ -157,10 +171,6 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
             if currentLoadID == loadID {
                 self.error = .underlying(error.localizedDescription)
             }
-        }
-
-        if !Task.isCancelled && currentLoadID == loadID {
-            isLoading = false
         }
     }
 

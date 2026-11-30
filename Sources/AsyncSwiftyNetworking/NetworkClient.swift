@@ -320,6 +320,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             (data, response) = try await session.data(for: request)
         } catch is CancellationError {
             throw CancellationError()
+        } catch let urlError as URLError where urlError.code == .cancelled && Task.isCancelled {
+            // URLSession reports task cancellation as URLError(.cancelled). Surface it as the
+            // CancellationError Swift concurrency code expects, not as a network failure.
+            throw CancellationError()
         } catch let urlError as URLError {
             throw NetworkError.from(urlError)
         } catch {
