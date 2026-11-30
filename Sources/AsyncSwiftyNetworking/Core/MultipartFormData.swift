@@ -33,15 +33,16 @@ public final class MultipartFormData {
     /// Adds a text field to the form data.
     public func addTextField(name: String, value: String) {
         bodyData.append("--\(boundary)\r\n")
-        bodyData.append("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n")
+        bodyData.append("Content-Disposition: form-data; name=\"\(Self.escaped(name))\"\r\n\r\n")
         bodyData.append("\(value)\r\n")
     }
 
     /// Adds a file to the form data.
     public func addFile(_ file: FileData) {
         bodyData.append("--\(boundary)\r\n")
-        bodyData.append("Content-Disposition: form-data; name=\"\(file.name)\"; filename=\"\(file.fileName)\"\r\n")
-        bodyData.append("Content-Type: \(file.mimeType)\r\n\r\n")
+        let disposition = "form-data; name=\"\(Self.escaped(file.name))\"; filename=\"\(Self.escaped(file.fileName))\""
+        bodyData.append("Content-Disposition: \(disposition)\r\n")
+        bodyData.append("Content-Type: \(Self.headerValue(file.mimeType))\r\n\r\n")
         bodyData.append(file.data)
         bodyData.append("\r\n")
     }
@@ -49,6 +50,23 @@ public final class MultipartFormData {
     /// Adds multiple files to the form data.
     public func addFiles(_ files: [FileData]) {
         files.forEach { addFile($0) }
+    }
+
+    // MARK: - Escaping
+
+    /// Escapes a field or file name for a quoted `Content-Disposition` parameter, the way
+    /// browsers do (WHATWG HTML): `"` becomes `%22`, CR `%0D` and LF `%0A`. Without this, a
+    /// user-supplied file name could end the quoted value and inject headers or whole parts.
+    static func escaped(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\"", with: "%22")
+            .replacingOccurrences(of: "\r", with: "%0D")
+            .replacingOccurrences(of: "\n", with: "%0A")
+    }
+
+    /// Removes line breaks from a header value, so it can't start a new header line.
+    static func headerValue(_ value: String) -> String {
+        value.components(separatedBy: CharacterSet.newlines).joined()
     }
 
     /// Finalizes and returns the body data.

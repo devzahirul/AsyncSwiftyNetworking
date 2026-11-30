@@ -187,4 +187,38 @@ struct MultipartFormDataTests {
 
         #expect(string == "--empty-boundary--\r\n")
     }
+
+    // MARK: - Header injection (issue #36)
+
+    @Test("Quotes and line breaks in a file name can't inject headers or parts")
+    func fileNameCannotInjectHeaders() throws {
+        let formData = MultipartFormData(boundary: "test-boundary")
+        let evilName = "a.jpg\"\r\nContent-Type: text/html\r\n\r\n<script>\r\n--test-boundary"
+        formData.addFile(.init(data: Data("x".utf8), name: "avatar", fileName: evilName, mimeType: "image/jpeg"))
+        let body = try #require(String(data: formData.finalize(), encoding: .utf8))
+
+        #expect(body.contains(#"filename="a.jpg%22%0D%0AContent-Type: text/html%0D%0A%0D%0A<script>%0D%0A--test-boundary""#))
+        // Exactly one Content-Type header line, one part, and the closing boundary.
+        #expect(body.components(separatedBy: "\r\nContent-Type: ").count == 2)
+        #expect(body.components(separatedBy: "\r\n--test-boundary\r\n").count == 1)
+        #expect(body.hasSuffix("--test-boundary--\r\n"))
+    }
+
+    @Test("Quotes and line breaks in a field name are escaped")
+    func fieldNameIsEscaped() throws {
+        let formData = MultipartFormData(boundary: "b")
+        formData.addTextField(name: "x\"\r\nX-Evil: 1", value: "v")
+        let body = try #require(String(data: formData.finalize(), encoding: .utf8))
+        #expect(body.contains(#"name="x%22%0D%0AX-Evil: 1""#))
+        #expect(!body.contains("\r\nX-Evil"))
+    }
+
+    @Test("Line breaks are removed from the MIME type")
+    func mimeTypeCannotInjectHeaders() throws {
+        let formData = MultipartFormData(boundary: "b")
+        formData.addFile(.init(data: Data("x".utf8), name: "f", fileName: "f.txt", mimeType: "text/plain\r\nX-Evil: 1"))
+        let body = try #require(String(data: formData.finalize(), encoding: .utf8))
+        #expect(body.contains("Content-Type: text/plainX-Evil: 1\r\n\r\n"))
+        #expect(!body.contains("\r\nX-Evil"))
+    }
 }
