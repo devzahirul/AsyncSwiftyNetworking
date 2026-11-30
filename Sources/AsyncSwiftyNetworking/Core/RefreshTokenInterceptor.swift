@@ -45,6 +45,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     private let tokenStorage: TokenStorage
     private let refreshHandler: TokenRefreshHandler
     private let maxRetryAttempts: Int
+    private let allowedHosts: Set<String>?
 
     /// Coordinates refreshes so only one runs at a time. Shared by every interceptor that uses
     /// the same token storage, so separate clients (for example, one per DI resolve) still
@@ -61,14 +62,18 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     ///   - tokenStorage: Storage for saving the refreshed token.
     ///   - refreshHandler: Handler that performs the actual token refresh.
     ///   - maxRetryAttempts: Maximum number of retry attempts after refresh. Default is 1.
+    ///   - allowedHosts: If set, the token is only attached to requests for these hosts.
+    ///     `nil` (the default) allows any host over HTTPS. See `AuthInterceptor`.
     public init(
         tokenStorage: TokenStorage = TokenStorageContainer.shared,
         refreshHandler: TokenRefreshHandler,
-        maxRetryAttempts: Int = 1
+        maxRetryAttempts: Int = 1,
+        allowedHosts: Set<String>? = nil
     ) {
         self.tokenStorage = tokenStorage
         self.refreshHandler = refreshHandler
         self.maxRetryAttempts = maxRetryAttempts
+        self.allowedHosts = allowedHosts
         self.coordinator = RefreshCoordinatorRegistry.shared.coordinator(for: tokenStorage)
     }
 
@@ -78,7 +83,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         // Add fresh token to request (in case it was just refreshed)
         var modifiedRequest = request
 
-        if !AuthInterceptor.skipsAuthentication(request), let token = tokenStorage.currentToken {
+        if AuthInterceptor.mayAttachToken(to: request, allowedHosts: allowedHosts), let token = tokenStorage.currentToken {
             modifiedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
