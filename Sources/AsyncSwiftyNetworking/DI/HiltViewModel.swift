@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Property wrapper for ViewModel injection with caching
@@ -32,16 +33,30 @@ public struct HiltViewModel<VM: ObservableObject>: DynamicProperty {
 
     // MARK: - Container
 
-    private class Container: ObservableObject {
+    /// Holds the cached view model for the wrapper's `@StateObject`.
+    ///
+    /// SwiftUI only watches this container, so it re-sends every change notification from the
+    /// view model. Without that, views reading the view model through `@HiltViewModel` never
+    /// re-rendered when its `@Published` properties changed.
+    final class Container: ObservableObject {
         let viewModel: VM
+        private var forwarding: AnyCancellable?
 
         init(factory: @escaping () -> VM) {
             let type = VM.self
             self.viewModel = DI.shared.viewModel(type, factory: factory)
+            forwardChanges()
         }
 
         init(key: String, factory: @escaping () -> VM) {
             self.viewModel = DI.shared.viewModel(key: key, factory: factory)
+            forwardChanges()
+        }
+
+        private func forwardChanges() {
+            forwarding = viewModel.objectWillChange.sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
         }
     }
 }
