@@ -100,6 +100,40 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         self.storedBaseURL = nil
     }
 
+    /// Creates a client for one API, so requests don't need a base URL each time.
+    ///
+    /// ```swift
+    /// let client = URLSessionNetworkClient(
+    ///     baseURL: URL(string: "https://api.example.com/v1")!,
+    ///     requestInterceptors: [AuthInterceptor(storage: storage)]
+    /// )
+    /// let user: User = try await client.request(RequestBuilder.get("/me"))
+    /// ```
+    /// - Parameters:
+    ///   - baseURL: The API's base URL. Endpoint paths are appended to it.
+    ///   - session: The URLSession to use. Accepts any `URLSessionProtocol` for testing.
+    ///   - configuration: The network configuration including timeouts and retry policies.
+    ///   - decoder: The JSON decoder.
+    ///   - requestInterceptors: Interceptors applied before sending requests.
+    ///   - responseInterceptors: Interceptors applied after receiving responses.
+    public convenience init(
+        baseURL: URL,
+        session: any URLSessionProtocol = URLSession.shared,
+        configuration: NetworkConfiguration = .default,
+        decoder: JSONDecoder = URLSessionNetworkClient.defaultDecoder,
+        requestInterceptors: [RequestInterceptor] = [],
+        responseInterceptors: [ResponseInterceptor] = []
+    ) {
+        self.init(
+            session: session,
+            configuration: configuration,
+            decoder: decoder,
+            requestInterceptors: requestInterceptors,
+            responseInterceptors: responseInterceptors,
+            baseURL: baseURL.absoluteString
+        )
+    }
+
     /// Internal initializer with full configuration for convenience factory methods.
     internal init(
         session: any URLSessionProtocol = URLSession.shared,
