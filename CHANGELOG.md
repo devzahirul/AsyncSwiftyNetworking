@@ -41,6 +41,11 @@ All notable changes to this project are documented here. The format follows
   `RawDataResponse` get the raw body, and `VoidResponse` accepts any body or none. Decoding an
   empty body into a model explains the problem, and decoding `RawDataResponse` directly from
   JSON throws instead of returning empty data. (#56)
+- Percent-escapes in an endpoint path were encoded a second time (`a%20b` was sent as
+  `a%2520b`), so a path segment couldn't contain a literal `?` or `%`, and a base URL's own
+  escapes (`/a%2Fb`) were decoded. Paths now keep valid escapes and encode only what needs it. A
+  query written in the path is never dropped: on iOS 15 and 16 it was lost if it contained a
+  character such as a space. (#57)
 
 ### Added
 - `send(_:)` with no result, for responses without a body, and `data(_:)`, which returns the raw

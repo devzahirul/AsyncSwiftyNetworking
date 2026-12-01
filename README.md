@@ -162,6 +162,7 @@ All properties except `path` and `method` have defaults:
 
 - **Paths** are joined to the base URL with exactly one slash.
 - **A query in the path**, such as `"/search?q=swift"`, becomes query items.
+- **Escapes are kept.** A path can already be percent-encoded: `"/files/a%20b.txt"` is sent as is, and `%3F` puts a literal `?` inside a path segment. Characters that aren't allowed in a URL, such as spaces, are encoded.
 - **The base URL's own query** (for example `?api_key=…`) is kept.
 - **A `+` in a query value** is encoded, so `C++` and `+8801…` arrive intact.
 
