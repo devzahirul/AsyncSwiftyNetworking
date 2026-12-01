@@ -18,14 +18,36 @@ public protocol TokenRefreshHandler: Sendable {
     /// `refreshToken()` and returns only the access token.
     func refreshTokens() async throws -> TokenPair
 
-    /// Called when token refresh fails permanently.
-    /// Use this to trigger logout or re-authentication flow.
+    /// Whether `error`, thrown by a refresh, means the user has to sign in again.
+    ///
+    /// - `true`: the refresh token was rejected. `onRefreshFailure(_:)` is called once, and every
+    ///   request waiting for the refresh fails with `NetworkError.unauthorized`. Later 401s fail
+    ///   the same way, without calling the refresh endpoint again, until different tokens are
+    ///   saved (for example, when the user signs in).
+    /// - `false`: the refresh may work later, for example after a timeout or a 5xx. The waiting
+    ///   requests fail with that error, the tokens are kept, and the next 401 tries again.
+    ///
+    /// The default implementation returns `false` for the errors that
+    /// `RefreshTokenInterceptor.isTransientRefreshFailure(_:)` recognises, and `true` for
+    /// everything else, including `NetworkError.unauthorized` and
+    /// `RefreshTokenError.refreshTokenExpired`.
+    func shouldEndSession(after error: Error) -> Bool
+
+    /// Called once when a refresh is rejected (see `shouldEndSession(after:)`).
+    ///
+    /// Use it to sign the user out, for example with `AuthState.shared.onSessionExpired()`.
+    /// Requests made from here through a client that uses the same interceptor fail at once on
+    /// a 401, instead of starting another refresh.
     func onRefreshFailure(_ error: Error) async
 }
 
 public extension TokenRefreshHandler {
     func refreshTokens() async throws -> TokenPair {
         TokenPair(accessToken: try await refreshToken())
+    }
+
+    func shouldEndSession(after error: Error) -> Bool {
+        !RefreshTokenInterceptor.isTransientRefreshFailure(error)
     }
 }
 
@@ -47,12 +69,17 @@ public struct TokenPair: Sendable, Equatable {
 /// An interceptor that automatically handles 401 Unauthorized responses
 /// by refreshing the access token and retrying the request.
 ///
-/// Features:
-/// - Automatic token refresh on 401 responses
-/// - Thread-safe: Only one refresh at a time (other requests wait)
-/// - A 401 for a token that has already been replaced retries with the new token
-///   instead of refreshing again (important for servers that rotate refresh tokens)
-/// - Proper error handling and logout callback
+/// - One refresh at a time, shared by every client that uses the same token storage; other
+///   requests that get a 401 meanwhile wait for it.
+/// - A 401 for a token that has already been replaced retries with the new token instead of
+///   refreshing again (important for servers that rotate refresh tokens).
+/// - A rejected refresh calls `onRefreshFailure` once, and the same tokens aren't sent to the
+///   refresh endpoint again. A refresh that fails for a reason that may go away, such as a
+///   timeout, keeps the session (see `TokenRefreshHandler.shouldEndSession(after:)`).
+/// - Logging out with `AuthState`, or calling `endSession(for:)`, discards a refresh that is
+///   still running, so it can't sign the user back in.
+/// - Refreshed tokens that can't be saved (for example, while the Keychain is locked) are kept
+///   in memory and used until a later save succeeds.
 ///
 /// Usage:
 /// ```swift
@@ -65,6 +92,7 @@ public struct TokenPair: Sendable, Equatable {
 ///     responseInterceptors: [refreshInterceptor]
 /// )
 /// ```
+/// Put it after `AuthInterceptor` in the request interceptors, so the token it attaches wins.
 public final class RefreshTokenInterceptor: RequestInterceptor, ResponseInterceptor, @unchecked Sendable {
 
     // MARK: - Properties
@@ -81,6 +109,10 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     /// Internal header the client puts on the one retry it makes after a refresh.
     /// The client removes it before the request is sent.
     public static let refreshRetryHeader = "X-Token-Refresh-Retry"
+
+    /// Internal header with the session a request was sent in, so a 401 that arrives after the
+    /// session ended never starts a refresh. The client removes it before the request is sent.
+    static let sessionHeader = "X-Token-Session"
 
     // MARK: - Initialization
 
@@ -117,13 +149,69 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         self.init(tokenStorage: tokenStorage, refreshHandler: refreshHandler, allowedHosts: allowedHosts)
     }
 
+    // MARK: - Sessions
+
+    /// Ends the session for `storage`, as part of a logout or before saving a new login's tokens.
+    ///
+    /// A refresh that is running for that storage is cancelled, and its tokens are discarded
+    /// instead of saved, so a logout can't be undone by a refresh that finishes afterwards.
+    /// Requests sent before the call that get a 401 later fail with `NetworkError.unauthorized`,
+    /// instead of starting a refresh or being retried with another session's token.
+    ///
+    /// `AuthState` calls this for you. If you clear or replace tokens yourself, call it first.
+    /// - Parameter storage: The token storage your `RefreshTokenInterceptor` uses.
+    public static func endSession(for storage: TokenStorage) {
+        RefreshCoordinatorRegistry.shared.existingCoordinator(for: storage)?.endSession()
+    }
+
+    /// Whether a refresh failure may go away on its own, so the session should be kept.
+    ///
+    /// Transient failures:
+    /// - transport errors (`URLError`), except a server asking for credentials;
+    /// - `CancellationError`;
+    /// - `NetworkError.timeout`, `.noConnection`, `.cancelled`, `.sslError`, `.rateLimited`,
+    ///   `.retryExhausted` and `.underlying`;
+    /// - `NetworkError.serverError` with a 5xx, 408 or 429 status.
+    ///
+    /// Everything else means the refresh was rejected, including `NetworkError.unauthorized`,
+    /// other 4xx errors, `.decodingError`, `RefreshTokenError.refreshTokenExpired` and errors of
+    /// your own types.
+    ///
+    /// `TokenRefreshHandler.shouldEndSession(after:)` uses it by default. Call it from your own
+    /// implementation to classify extra error types and keep these rules for the rest.
+    public static func isTransientRefreshFailure(_ error: Error) -> Bool {
+        switch error {
+        case is CancellationError:
+            return true
+        case let urlError as URLError:
+            return urlError.code != .userAuthenticationRequired && urlError.code != .userCancelledAuthentication
+        case let networkError as NetworkError:
+            return isTransient(networkError)
+        default:
+            return false
+        }
+    }
+
+    private static func isTransient(_ error: NetworkError) -> Bool {
+        switch error {
+        case .timeout, .noConnection, .cancelled, .sslError, .rateLimited, .retryExhausted, .underlying:
+            return true
+        case .serverError(let statusCode, _, _):
+            return statusCode >= 500 || statusCode == 408 || statusCode == 429
+        case .unauthorized, .notFound, .invalidURL, .noData, .decodingError, .unknown:
+            return false
+        }
+    }
+
     // MARK: - RequestInterceptor
 
     public func intercept(_ request: URLRequest) async throws -> URLRequest {
-        // Add fresh token to request (in case it was just refreshed)
         var modifiedRequest = request
+        modifiedRequest.setValue(String(coordinator.session), forHTTPHeaderField: Self.sessionHeader)
 
-        if AuthInterceptor.mayAttachToken(to: request, allowedHosts: allowedHosts), let token = tokenStorage.currentToken {
+        // The current token, in case it was just refreshed.
+        if AuthInterceptor.mayAttachToken(to: request, allowedHosts: allowedHosts),
+           let token = coordinator.accessToken(in: tokenStorage) {
             modifiedRequest.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -136,7 +224,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     /// refreshes (unless a refresh is already running). `URLSessionNetworkClient` calls
     /// `intercept(_:data:for:)` instead.
     public func intercept(_ response: HTTPURLResponse, data: Data) async throws -> Data {
-        try await handle(response, data: data, sentToken: .unknown)
+        try await handle(response, data: data, sentToken: .unknown, session: nil)
     }
 
     /// Handles a 401 knowing which token the request carried. If the stored token has
@@ -153,19 +241,19 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         if response.statusCode == 401, request.value(forHTTPHeaderField: Self.refreshRetryHeader) == "true" {
             return data
         }
-        return try await handle(response, data: data, sentToken: Self.sentToken(in: request))
+        return try await handle(
+            response,
+            data: data,
+            sentToken: Self.sentToken(in: request),
+            session: request.value(forHTTPHeaderField: Self.sessionHeader).flatMap(UInt64.init)
+        )
     }
 
     // MARK: - Private Helpers
 
-    private func handle(_ response: HTTPURLResponse, data: Data, sentToken: SentToken) async throws -> Data {
+    private func handle(_ response: HTTPURLResponse, data: Data, sentToken: SentToken, session: UInt64?) async throws -> Data {
         // Only handle 401 Unauthorized
         guard response.statusCode == 401 else {
-            return data
-        }
-
-        // The request carried no token and none is stored: there is nothing to refresh.
-        if case .known(nil) = sentToken, tokenStorage.currentToken == nil {
             return data
         }
 
@@ -176,19 +264,24 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
             throw NetworkError.unauthorized
         }
 
-        let handler = refreshHandler
-        do {
-            _ = try await coordinator.validToken(replacing: sentToken, storage: tokenStorage) {
-                try await handler.refreshTokens()
-            }
-        } catch {
-            // Refresh failed - notify handler and throw unauthorized
-            await refreshHandler.onRefreshFailure(error)
+        let resolution = await coordinator.resolveUnauthorized(
+            sentToken: sentToken,
+            session: session,
+            storage: tokenStorage,
+            handler: refreshHandler
+        )
+        switch resolution {
+        case .retry:
+            // Signal the client to retry; the request interceptor adds the current token.
+            throw RefreshTokenError.tokenRefreshed
+        case .noSession:
+            // There's no session to refresh, so the 401 stands.
+            return data
+        case .sessionExpired:
             throw NetworkError.unauthorized
+        case .failed(let error):
+            throw error
         }
-
-        // Signal the client to retry; the request interceptor adds the new token.
-        throw RefreshTokenError.tokenRefreshed
     }
 
     /// The bearer token a request was sent with.
@@ -204,115 +297,14 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     }
 }
 
-// MARK: - Sent Token
-
-/// Which access token a failed request carried.
-private enum SentToken: Sendable {
-    /// The request isn't available, or it used a non-bearer `Authorization` header.
-    case unknown
-    /// The request carried this bearer token, or no token (`nil`).
-    case known(String?)
-}
-
-// MARK: - Refresh Context
-
-/// Marks work done inside a token refresh. Task-local values are inherited by the requests
-/// the refresh handler makes, which lets the interceptor recognise them.
-private enum RefreshContext {
-    @TaskLocal static var isRefreshing = false
-}
-
-// MARK: - Refresh Coordinator Registry
-
-/// Hands out one `RefreshCoordinator` per token storage instance.
-/// Entries hold the storage weakly and are dropped once it is deallocated.
-private final class RefreshCoordinatorRegistry: @unchecked Sendable {
-    static let shared = RefreshCoordinatorRegistry()
-
-    private final class Entry {
-        weak var storage: AnyObject?
-        let coordinator: RefreshCoordinator
-        init(storage: AnyObject, coordinator: RefreshCoordinator) {
-            self.storage = storage
-            self.coordinator = coordinator
-        }
-    }
-
-    private let lock = NSLock()
-    private var entries: [ObjectIdentifier: Entry] = [:]
-
-    func coordinator(for storage: TokenStorage) -> RefreshCoordinator {
-        lock.lock()
-        defer { lock.unlock() }
-        entries = entries.filter { $0.value.storage != nil }
-        let key = ObjectIdentifier(storage)
-        if let entry = entries[key], entry.storage === storage {
-            return entry.coordinator
-        }
-        let coordinator = RefreshCoordinator()
-        entries[key] = Entry(storage: storage, coordinator: coordinator)
-        return coordinator
-    }
-}
-
-// MARK: - Refresh Coordinator
-
-/// Actor that coordinates token refresh operations.
-/// Ensures only one refresh happens at a time; other requests wait for it.
-private actor RefreshCoordinator {
-
-    private var refreshTask: Task<String, Error>?
-
-    /// Returns a token to retry with after a request failed with 401.
-    ///
-    /// - If a refresh is already running, waits for it.
-    /// - If the stored token is different from the one the request was sent with, the token
-    ///   has already been refreshed: returns it without refreshing again.
-    /// - Otherwise runs `refresh`, saves the new token, and returns it.
-    ///
-    /// The new token is saved before the refresh task finishes, so any 401 handled after
-    /// that point sees the new token and doesn't start another refresh.
-    func validToken(
-        replacing sentToken: SentToken,
-        storage: TokenStorage,
-        refresh: @escaping @Sendable () async throws -> TokenPair
-    ) async throws -> String {
-        if let existingTask = refreshTask {
-            return try await existingTask.value
-        }
-
-        if case .known(let sent) = sentToken,
-           let current = storage.currentToken,
-           current != sent {
-            return current
-        }
-
-        let task = Task<String, Error> {
-            // Requests the handler makes inherit this value, so a 401 on them fails fast.
-            let tokens = try await RefreshContext.$isRefreshing.withValue(true) {
-                try await refresh()
-            }
-            if let refreshToken = tokens.refreshToken, let extendedStorage = storage as? ExtendedTokenStorage {
-                // The server rotated the refresh token: the old one may already be invalid.
-                extendedStorage.save(accessToken: tokens.accessToken, refreshToken: refreshToken)
-            } else {
-                storage.save(tokens.accessToken)
-            }
-            return tokens.accessToken
-        }
-        refreshTask = task
-        defer { refreshTask = nil }
-        return try await task.value
-    }
-}
-
 // MARK: - Refresh Token Error
 
 /// Internal errors used by the refresh token mechanism.
 public enum RefreshTokenError: Error {
     /// Token was successfully refreshed - request should be retried.
     case tokenRefreshed
-    /// Refresh token has expired - user needs to re-authenticate.
+    /// The refresh token has expired or was revoked, so the user needs to sign in again.
+    /// Throw it from a `TokenRefreshHandler` to end the session.
     case refreshTokenExpired
     /// Too many refresh attempts.
     case maxRetriesExceeded
