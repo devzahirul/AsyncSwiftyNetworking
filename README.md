@@ -78,10 +78,11 @@ let client = URLSessionNetworkClient(baseURL: URL(string: "https://api.example.c
 
 let me: User = try await client.send(.get("/me"))
 let team = try await client.send(.get("/teams/42/members"), as: [User].self)
-try await client.requestVoid(.delete("/sessions/current"))   // succeeds on 204 No Content
+try await client.send(.delete("/sessions/current"))           // no body needed: succeeds on 204 No Content
+let (pdf, response) = try await client.data(.get("/invoices/7.pdf"))   // raw bytes
 ```
 
-`send` decodes any `Decodable`. The older `request(_:)` API still works for models that conform to `HTTPResponseDecodable`.
+`send` decodes any `Decodable`; `Data` means the raw body. Without a result type it checks the status and ignores the body, and `data(_:)` returns the bytes with the `HTTPURLResponse`. All of them run through the same interceptors, retries and status checks, and each has a `baseUrl:` variant. The older `request(_:)` API still works for models that conform to `HTTPResponseDecodable`.
 
 ## Endpoints and requests
 
@@ -313,8 +314,8 @@ let page: PaginatedResponse<Article> = try await client.requestPaginated(
 )
 
 // Raw bytes, or no body at all
-let pdf: Data = try await client.requestData(.get("/invoices/7.pdf"))
-try await client.requestVoid(.delete("/drafts/7"))
+let (pdf, _) = try await client.data(.get("/invoices/7.pdf"))
+try await client.send(.delete("/drafts/7"))
 ```
 
 `upload` and `request` return types that conform to `HTTPResponseDecodable`.

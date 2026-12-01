@@ -36,8 +36,16 @@ All notable changes to this project are documented here. The format follows
   slow, older load could replace newer data (user 1's profile on user 2's screen). Starting a
   load now cancels the one in progress, only the newest load's result is published, and
   cancelling the caller (such as SwiftUI cancelling a view's `.task`) cancels the request. (#59)
+- `send(_:as:)` returned empty data for `RawDataResponse` when the body was JSON, and failed for
+  `VoidResponse` on a 204 and for `Data`. It now handles them as `request(_:)` does: `Data` and
+  `RawDataResponse` get the raw body, and `VoidResponse` accepts any body or none. Decoding an
+  empty body into a model explains the problem, and decoding `RawDataResponse` directly from
+  JSON throws instead of returning empty data. (#56)
 
 ### Added
+- `send(_:)` with no result, for responses without a body, and `data(_:)`, which returns the raw
+  body and the `HTTPURLResponse`. Both have `baseUrl:` variants and use the same interceptors,
+  retries and status checks as `send(_:as:)`. (#56)
 - `LoggingInterceptor(redactsSensitiveNames:)`, on by default, controls the name rules. (#60)
 - `TokenRefreshHandler.shouldEndSession(after:)` decides which refresh errors end the session.
   `RefreshTokenInterceptor.isTransientRefreshFailure(_:)` holds the default rules. (#54)
