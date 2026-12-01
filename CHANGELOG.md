@@ -46,8 +46,18 @@ All notable changes to this project are documented here. The format follows
   escapes (`/a%2Fb`) were decoded. Paths now keep valid escapes and encode only what needs it. A
   query written in the path is never dropped: on iOS 15 and 16 it was lost if it contained a
   character such as a space. (#57)
+- DNS failures, unreachable hosts and failed TLS connections were never retried, even with
+  `.mobile`, because the transport error code was lost before the retry decision. A 408 wasn't
+  retried, while a 501 or 505 was. Retries now cover the transport errors and statuses that
+  Alamofire's default policy retries (plus 429), and callers still get the same `NetworkError`.
+  (#58)
+- A `Retry-After` longer than 60 seconds was cut to 60, so the request was retried before the
+  server allowed it. Such a request now fails at once with the server's delay. A 503's
+  `Retry-After` was ignored; it's now honoured like a 429's. (#58)
 
 ### Added
+- `RetryPolicy.retryableStatusCodes` and `RetryPolicy.retryableURLErrorCodes`, the failures that
+  are retried. (#58)
 - `send(_:)` with no result, for responses without a body, and `data(_:)`, which returns the raw
   body and the `HTTPURLResponse`. Both have `baseUrl:` variants and use the same interceptors,
   retries and status checks as `send(_:as:)`. (#56)

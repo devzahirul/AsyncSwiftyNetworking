@@ -47,7 +47,9 @@ extension URLSessionNetworkClient {
             // CancellationError Swift concurrency code expects, not as a network failure.
             throw CancellationError()
         } catch let urlError as URLError {
-            throw NetworkError.from(urlError)
+            // Callers get the NetworkError; the retry logic also needs the code it came from,
+            // which NetworkError.from(_:) can't keep (most codes become `.underlying`).
+            throw RetryableFailure(error: NetworkError.from(urlError), transportCode: urlError.code)
         } catch {
             throw NetworkError.underlying(error.localizedDescription)
         }
@@ -87,11 +89,13 @@ extension URLSessionNetworkClient {
         default:
             // Try to parse error message from response body
             let errorMessage = (try? decoder.decode(APIErrorResponse.self, from: data))?.combinedMessage
-            throw NetworkError.serverError(
-                statusCode: response.statusCode,
-                message: errorMessage,
-                data: data
-            )
+            let error = NetworkError.serverError(statusCode: response.statusCode, message: errorMessage, data: data)
+            // RFC 9110: a 503 can say when to try again, like a 429.
+            if response.statusCode == 503,
+               let retryAfter = RetryPolicy.retryAfterInterval(from: response.value(forHTTPHeaderField: "Retry-After")) {
+                throw RetryableFailure(error: error, retryAfter: retryAfter)
+            }
+            throw error
         }
     }
 

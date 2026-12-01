@@ -266,12 +266,14 @@ let client = URLSessionNetworkClient(
 )
 ```
 
-- **What's retried:** timeouts, lost connections, 5xx responses and 429 responses.
+- **What's retried:** failures that can go away on their own, the same set as Alamofire's default policy:
+  - transport errors such as timeouts, lost connections, failed DNS lookups and servers that can't be reached (`RetryPolicy.retryableURLErrorCodes`);
+  - responses 408, 429, 500, 502, 503 and 504 (`RetryPolicy.retryableStatusCodes`). Statuses such as 501 Not Implemented won't change on a retry.
 - **Which requests:** only safe ones, meaning GET, HEAD, OPTIONS, PUT, DELETE and TRACE. POST and PATCH are retried only if they carry an `Idempotency-Key` header, so an order or payment is never sent twice.
 - **Delays:**
-  - a 429 waits for its `Retry-After` time, given in seconds or as an HTTP date;
-  - backoff delays get random jitter;
-  - every delay is capped at 60 seconds.
+  - a 429 or a 503 waits for its `Retry-After` time, given in seconds or as an HTTP date;
+  - when `Retry-After` asks for more than 60 seconds, the request isn't retried: it fails at once, and a 429 reports the delay in `.rateLimited(retryAfter:)`, so you can schedule the next attempt;
+  - backoff delays get random jitter, and are capped at 60 seconds.
 - **Presets:** `NetworkConfiguration.default` doesn't retry. `.mobile` retries three times with backoff, uses a 20-second timeout and follows the server's cache headers.
 
 ## Errors

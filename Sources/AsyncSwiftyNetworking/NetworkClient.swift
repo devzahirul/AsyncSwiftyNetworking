@@ -283,10 +283,15 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     /// Runs `operation` under the configured retry policy.
     func withRetry<R>(_ request: URLRequest, _ operation: () async throws -> R) async throws -> R {
-        if configuration.retryPolicy == .none {
-            return try await operation()
+        do {
+            if configuration.retryPolicy == .none {
+                return try await operation()
+            }
+            return try await retryExecutor.execute(with: configuration.retryPolicy, request: request, operation: operation)
+        } catch let failure as RetryableFailure {
+            // Only the retry logic needs the details; callers get the NetworkError.
+            throw failure.error
         }
-        return try await retryExecutor.execute(with: configuration.retryPolicy, request: request, operation: operation)
     }
 
     /// Maximum number of retry attempts for token refresh
