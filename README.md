@@ -239,15 +239,17 @@ let client = URLSessionNetworkClient(
 
 Before anything reaches OSLog, these values are replaced with `REDACTED`:
 
-| Where | Redacted by default |
-|---|---|
-| Headers | `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, … |
-| Query parameters | `api_key`, `access_token`, `refresh_token`, `token`, `password`, `client_secret`, … |
-| JSON and form fields | `password`, `token`, `access_token`, `refresh_token`, `otp`, `pin`, `card_number`, `cvv`, … |
+- **Sensitive names, however they're spelled.** Header, query and JSON or form field names are split into words, so `access_token`, `accessToken` and `X-Access-Token` are treated alike. Values are redacted when the name holds credentials (`password`, `refresh_token`, `client_secret`, `apiKey`, `session_id`, `Cookie`, `code_verifier`), payment or identity data (`card_number`, `cvv`, `iban`, `ssn`, `passport_number`, `date_of_birth`), or contact details (`email`, `phone`). Names that only describe such a value stay visible: `token_type`, `max_tokens`, `expires_in`, `author`, `session_count`.
+- **JWTs, by their shape**, wherever they appear: in any field, header, query parameter or path.
+- **Email addresses in URL paths**, and an OAuth authorization `code` next to `grant_type` or `state`.
+- **Names you list** in `redactedHeaders`, `redactedQueryItems` and `redactedBodyKeys`.
 
+Name rules can't know every API, so add your own sensitive names to those sets. To see a value the rules hide, pass `redactsSensitiveNames: false`; only the listed names are then redacted.
+
+- **System log privacy:** each line's method, status code and host are public. The path and query are private, stored as a hash, and headers and bodies are private. Outside a debugger, the log shows `GET https://api.example.com <mask.hash: …>`.
+- **No cost when nobody's watching:** headers and bodies are formatted only if their debug-level message is actually recorded, for example while Xcode or Console is attached. Otherwise logging a response costs microseconds, whatever its size.
 - **What's never logged:** multipart and binary bodies.
 - **Long bodies** are truncated.
-- **Configurable:** the redaction lists and the length limit are set in the initializer.
 - **Per request:** the interceptor's `level` is a ceiling. A request can lower it or turn logging off with `.noLogging()` / `loggingEnabled = false`, and its response follows the same setting.
 
 ## Retries and timeouts

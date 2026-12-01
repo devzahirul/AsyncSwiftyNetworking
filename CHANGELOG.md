@@ -20,17 +20,32 @@ All notable changes to this project are documented here. The format follows
 - Refreshed tokens that couldn't be saved were dropped, so the retry failed with
   `.unauthorized` and a rotated refresh token was lost. They're now kept in memory and saved
   on a later request. (#54)
+- `LoggingInterceptor` let most credentials and personal data through: its exact-name lists
+  matched 7% of the sensitive field names in a sample of real APIs (Firebase, Auth0, AWS,
+  Stripe, Okta and others). Names are now split into words and matched by what they hold, which
+  caught about four in five sensitive names in API vocabularies the rules weren't tuned on,
+  while leaving `token_type`, `max_tokens` or `author` visible. JWTs are removed by their shape
+  wherever they appear, and so are email addresses in URL paths and OAuth authorization codes. (#60)
+- `LoggingInterceptor` formatted every request and response body, up to 256 KB, even when no
+  debug message was being recorded: about 60 ms of CPU for a 115 KB response in a Linux benchmark.
+  Headers and bodies are now formatted only when their message will be recorded. (#60)
 - `AuthInterceptor` and `RefreshTokenInterceptor` replaced an `Authorization` header the request
   set itself, which could send the user's token to a third-party API. A request's own
   `Authorization` header is now kept, and a 401 on it doesn't start a token refresh. (#63)
 
 ### Added
+- `LoggingInterceptor(redactsSensitiveNames:)`, on by default, controls the name rules. (#60)
 - `TokenRefreshHandler.shouldEndSession(after:)` decides which refresh errors end the session.
   `RefreshTokenInterceptor.isTransientRefreshFailure(_:)` holds the default rules. (#54)
 - `RefreshTokenInterceptor.endSession(for:)` ends a session for apps that clear or replace
   tokens without `AuthState`. (#55)
 
 ### Changed
+- `LoggingInterceptor` marks each line for the system log: method, status code and host are
+  public, the URL path and query are private and stored as a hash, and headers and bodies are
+  private. Before, every line was private as a whole. (#60)
+- `LoggingInterceptor` doesn't show the client's internal headers, such as
+  `X-Skip-Authentication`, which are never sent. (#60)
 - When a refresh fails for a temporary reason, the waiting requests now fail with that error
   (for example `.timeout`) instead of `.unauthorized`, and `onRefreshFailure` isn't called. (#54)
 - `AuthState` and `LoginMutationViewModel` end the previous session before clearing or saving
