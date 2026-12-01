@@ -205,9 +205,8 @@ public final class LoggingInterceptor: RequestInterceptor, ResponseInterceptor, 
     }
 
     private func formattedHeaders(_ headers: [String: String]) -> String {
-        let internalHeaders: Set<String> = [
-            Self.normalized(Self.loggingEnabledHeader), Self.normalized(Self.logLevelHeader)
-        ]
+        // The client's internal headers are removed before sending, so don't show them.
+        let internalHeaders = Set(URLSessionNetworkClient.internalHeaderNames.map(Self.normalized))
         return headers
             .filter { !internalHeaders.contains(Self.normalized($0.key)) }
             .sorted { $0.key.lowercased() < $1.key.lowercased() }

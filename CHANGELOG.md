@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Logging out while a token refresh was running signed the user back in: the refresh saved
+  new tokens after the logout. A refresh that finishes after the session ended is now
+  discarded, a new login is never overwritten by the previous session's refresh, and requests
+  from an ended session are never retried. (#55)
+- A refresh that failed for a temporary reason, such as a timeout, a lost connection or a 5xx,
+  ended the session. Now only a rejected refresh token does. (#54)
+- `onRefreshFailure` was called once for every request waiting on a failed refresh. It's now
+  called once per refresh. (#54)
+- After a refresh token was rejected, every later 401 sent it to the refresh endpoint again.
+  It's now sent once, until new tokens are saved. (#54)
+- Refreshed tokens that couldn't be saved were dropped, so the retry failed with
+  `.unauthorized` and a rotated refresh token was lost. They're now kept in memory and saved
+  on a later request. (#54)
+
+### Added
+- `TokenRefreshHandler.shouldEndSession(after:)` decides which refresh errors end the session.
+  `RefreshTokenInterceptor.isTransientRefreshFailure(_:)` holds the default rules. (#54)
+- `RefreshTokenInterceptor.endSession(for:)` ends a session for apps that clear or replace
+  tokens without `AuthState`. (#55)
+
+### Changed
+- When a refresh fails for a temporary reason, the waiting requests now fail with that error
+  (for example `.timeout`) instead of `.unauthorized`, and `onRefreshFailure` isn't called. (#54)
+- `AuthState` and `LoginMutationViewModel` end the previous session before clearing or saving
+  tokens. (#55)
+
 ## [2.0.0] - 2026-11-30
 
 A security and reliability release. It fixes credential leaks in logs and requests, token refresh

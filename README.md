@@ -213,7 +213,11 @@ let client = URLSessionNetworkClient.withAuth(
 1. **One refresh at a time.** The first 401 starts a refresh. Other requests that fail meanwhile wait for it, and so do requests on any other client that shares the same token storage.
 2. **No repeat refreshes.** A 401 for a token that has already been replaced is retried with the new token, without refreshing again.
 3. **Retry once.** The request is retried once with the new token. If that retry still gets a 401, the error is reported; there's no second refresh.
-4. **Failure.** If the refresh itself fails, including a 401 from the refresh endpoint, every waiting request fails with `.unauthorized` and `onRefreshFailure` is called once.
+4. **Rejected refresh.** If the refresh token is rejected (a 401 or other 4xx from the refresh endpoint, or `RefreshTokenError.refreshTokenExpired`), `onRefreshFailure` is called once and every waiting request fails with `.unauthorized`. Later 401s fail the same way, without calling the refresh endpoint again, until new tokens are saved.
+5. **Temporary failure.** If the refresh times out, can't connect or gets a 5xx, the user stays signed in: the waiting requests fail with that error (for example `.timeout`), the tokens are kept, and the next 401 tries again. To classify your own errors, implement `shouldEndSession(after:)` and fall back to `RefreshTokenInterceptor.isTransientRefreshFailure(_:)`.
+6. **Logout.** `AuthState.logout()`, `onSessionExpired()` and `onLoginSuccess(token:user:)` stop a refresh that is still running, so it can't sign the user back in or overwrite a new login. If you clear or replace tokens yourself, call `RefreshTokenInterceptor.endSession(for: storage)` first.
+
+If the refreshed tokens can't be saved (for example, while the Keychain is locked), they're kept in memory for this run of the app and saved on a later request.
 
 ### Keychain storage
 

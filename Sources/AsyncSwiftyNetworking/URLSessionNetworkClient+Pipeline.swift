@@ -20,7 +20,8 @@ extension URLSessionNetworkClient {
         LoggingInterceptor.loggingEnabledHeader,
         LoggingInterceptor.logLevelHeader,
         AuthInterceptor.skipAuthenticationHeader,
-        RefreshTokenInterceptor.refreshRetryHeader
+        RefreshTokenInterceptor.refreshRetryHeader,
+        RefreshTokenInterceptor.sessionHeader
     ]
 
     /// A copy of `request` without the client's internal headers.

@@ -37,7 +37,12 @@ public final class AuthState: ObservableObject {
 
     /// Called when login succeeds - updates auth state
     public func onLoginSuccess<User: Sendable>(token: String, user: User? = nil) {
-        tokenStorage?.save(token)
+        if let storage = tokenStorage {
+            // A new login starts a new session: a token refresh still running for the previous
+            // one must not overwrite this token.
+            RefreshTokenInterceptor.endSession(for: storage)
+            storage.save(token)
+        }
         isLoggedIn = true
         currentUser = user
         authSubject.send(.loggedIn)
@@ -56,10 +61,15 @@ public final class AuthState: ObservableObject {
     /// Ends the session the same way whatever the reason, so nothing from this user survives
     /// for the next one: tokens (including a refresh token), cached view models and the user.
     private func endSession(with event: AuthEvent) {
-        if let extendedStorage = tokenStorage as? ExtendedTokenStorage {
+        let storage = tokenStorage
+        if let storage {
+            // Stop any token refresh first, so it can't save new tokens after they're cleared.
+            RefreshTokenInterceptor.endSession(for: storage)
+        }
+        if let extendedStorage = storage as? ExtendedTokenStorage {
             extendedStorage.clearAll()
         } else {
-            tokenStorage?.clear()
+            storage?.clear()
         }
         isLoggedIn = false
         currentUser = nil

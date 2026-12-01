@@ -94,6 +94,8 @@ open class LoginMutationViewModel<Request: Encodable, Response: HTTPResponseDeco
 
     open override func onSuccess(_ response: Response) async {
         if let token = extractToken(from: response) {
+            // A new login starts a new session; see `RefreshTokenInterceptor.endSession(for:)`.
+            RefreshTokenInterceptor.endSession(for: tokenStorage)
             tokenStorage.save(token)
         }
     }
