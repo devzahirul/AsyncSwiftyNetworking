@@ -10,8 +10,7 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
     @Published public var error: NetworkError?
 
     private var service: GenericNetworkService<T>?
-    private var loadTask: Task<Void, Never>?
-    private var currentLoadID: UUID?
+    private let loads = LoadSequence()
 
     public required init() {}
 
@@ -25,61 +24,62 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
         self.service = service
     }
 
-    /// Load data from the network
-    /// - Note: Cancels any existing load operation before starting a new one
+    /// Loads the data, replacing any load in progress.
+    ///
+    /// The load in progress is cancelled, and only the newest load's result is published,
+    /// whichever finishes first. Cancelling the calling task, for example when SwiftUI cancels a
+    /// disappearing view's `.task`, cancels the load.
     public func load() async {
-        let loadID = UUID()
-        currentLoadID = loadID
-
+        // Show the spinner right away, before the load's own task gets to run.
         isLoading = true
         error = nil
+        await loads.run { [weak self] ticket in
+            await self?.performLoad(ticket)
+        }
+    }
+
+    private func performLoad(_ ticket: LoadSequence.Ticket) async {
         // However this load ends (finished, failed or cancelled), stop showing the spinner,
         // unless a newer load has taken over.
         defer {
-            if currentLoadID == loadID {
+            if loads.isCurrent(ticket) {
                 isLoading = false
             }
         }
 
         // Yield to let SwiftUI render loading state
         await Task.yield()
-
-        // Check cancellation/supersession after yield
-        if Task.isCancelled || currentLoadID != loadID {
-            return
-        }
+        guard !Task.isCancelled, loads.isCurrent(ticket) else { return }
 
         do {
             let resolvedService = try getService()
-            data = try await resolvedService.fetch()
+            let value = try await resolvedService.fetch()
+            // A newer load has started since: its result, not this one, belongs on screen.
+            guard loads.isCurrent(ticket) else { return }
+            data = value
         } catch is CancellationError {
             // Ignored - user navigated away or called cancel()
         } catch NetworkError.cancelled {
             // Also a cancellation, not a failure to show the user
         } catch let networkError as NetworkError {
-            if currentLoadID == loadID {
+            if loads.isCurrent(ticket) {
                 error = networkError
             }
         } catch {
-            if currentLoadID == loadID {
+            if loads.isCurrent(ticket) {
                 self.error = .underlying(error.localizedDescription)
             }
         }
     }
 
-    /// Load data with task tracking for cancellation support
+    /// Starts a load without waiting for it. It replaces any load in progress.
     public func loadWithTask() {
-        loadTask?.cancel()
-        loadTask = Task {
-            await load()
-        }
+        Task { await load() }
     }
 
     /// Cancel the current load operation
     public func cancel() {
-        loadTask?.cancel()
-        loadTask = nil
-        currentLoadID = UUID() // Invalidate current load
+        loads.cancel()
         isLoading = false
     }
 
@@ -101,10 +101,6 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
         service = resolved
         return resolved
     }
-
-    deinit {
-        loadTask?.cancel()
-    }
 }
 
 // MARK: - List ViewModel
@@ -118,8 +114,7 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
     @Published public var error: NetworkError?
 
     private var service: GenericListService<T>?
-    private var loadTask: Task<Void, Never>?
-    private var currentLoadID: UUID?
+    private let loads = LoadSequence()
 
     public required init() {}
 
@@ -132,61 +127,62 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
         self.service = service
     }
 
-    /// Load data from the network
-    /// - Note: Cancels any existing load operation before starting a new one
+    /// Loads the data, replacing any load in progress.
+    ///
+    /// The load in progress is cancelled, and only the newest load's result is published,
+    /// whichever finishes first. Cancelling the calling task, for example when SwiftUI cancels a
+    /// disappearing view's `.task`, cancels the load.
     public func load() async {
-        let loadID = UUID()
-        currentLoadID = loadID
-
+        // Show the spinner right away, before the load's own task gets to run.
         isLoading = true
         error = nil
+        await loads.run { [weak self] ticket in
+            await self?.performLoad(ticket)
+        }
+    }
+
+    private func performLoad(_ ticket: LoadSequence.Ticket) async {
         // However this load ends (finished, failed or cancelled), stop showing the spinner,
         // unless a newer load has taken over.
         defer {
-            if currentLoadID == loadID {
+            if loads.isCurrent(ticket) {
                 isLoading = false
             }
         }
 
         // Yield to let SwiftUI render loading state
         await Task.yield()
-
-        // Check cancellation/supersession after yield
-        if Task.isCancelled || currentLoadID != loadID {
-            return
-        }
+        guard !Task.isCancelled, loads.isCurrent(ticket) else { return }
 
         do {
             let resolvedService = try getService()
-            items = try await resolvedService.fetch()
+            let value = try await resolvedService.fetch()
+            // A newer load has started since: its result, not this one, belongs on screen.
+            guard loads.isCurrent(ticket) else { return }
+            items = value
         } catch is CancellationError {
             // Ignored - user navigated away or called cancel()
         } catch NetworkError.cancelled {
             // Also a cancellation, not a failure to show the user
         } catch let networkError as NetworkError {
-            if currentLoadID == loadID {
+            if loads.isCurrent(ticket) {
                 error = networkError
             }
         } catch {
-            if currentLoadID == loadID {
+            if loads.isCurrent(ticket) {
                 self.error = .underlying(error.localizedDescription)
             }
         }
     }
 
-    /// Load data with task tracking for cancellation support
+    /// Starts a load without waiting for it. It replaces any load in progress.
     public func loadWithTask() {
-        loadTask?.cancel()
-        loadTask = Task {
-            await load()
-        }
+        Task { await load() }
     }
 
     /// Cancel the current load operation
     public func cancel() {
-        loadTask?.cancel()
-        loadTask = nil
-        currentLoadID = UUID() // Invalidate current load
+        loads.cancel()
         isLoading = false
     }
 
@@ -207,9 +203,5 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
 
         service = resolved
         return resolved
-    }
-
-    deinit {
-        loadTask?.cancel()
     }
 }

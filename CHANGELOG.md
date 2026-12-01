@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format follows
 - `AuthInterceptor` and `RefreshTokenInterceptor` replaced an `Authorization` header the request
   set itself, which could send the user's token to a third-party API. A request's own
   `Authorization` header is now kept, and a 401 on it doesn't start a token refresh. (#63)
+- `GenericNetworkViewModel` and `GenericListViewModel` showed whichever load finished last, so a
+  slow, older load could replace newer data (user 1's profile on user 2's screen). Starting a
+  load now cancels the one in progress, only the newest load's result is published, and
+  cancelling the caller (such as SwiftUI cancelling a view's `.task`) cancels the request. (#59)
 
 ### Added
 - `LoggingInterceptor(redactsSensitiveNames:)`, on by default, controls the name rules. (#60)
