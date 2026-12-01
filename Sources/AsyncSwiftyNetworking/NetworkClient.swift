@@ -258,8 +258,13 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             request.setValue(logLevelValue, forHTTPHeaderField: LoggingInterceptor.logLevelHeader)
         }
 
-        // Tell the auth interceptors to leave this request alone.
-        if !endpoint.requiresAuthentication {
+        // Tell the auth interceptors to leave this request alone: it doesn't use the user's token,
+        // or it brings its own credentials. The session token must never replace an Authorization
+        // header the endpoint set itself, and a 401 on that header can't be fixed by a refresh.
+        let bringsOwnCredentials = endpoint.headers?.keys.contains {
+            $0.caseInsensitiveCompare("Authorization") == .orderedSame
+        } ?? false
+        if !endpoint.requiresAuthentication || bringsOwnCredentials {
             request.setValue("true", forHTTPHeaderField: AuthInterceptor.skipAuthenticationHeader)
         }
 

@@ -50,6 +50,9 @@ public protocol Endpoint {
     /// token refresh. `AuthInterceptor` and `RefreshTokenInterceptor` then attach no bearer
     /// token, and a 401 from the endpoint (for example, a wrong password) is reported as
     /// `.unauthorized` instead of starting a token refresh.
+    ///
+    /// An endpoint whose `headers` include `Authorization` is treated the same way, whatever
+    /// this returns: its own credentials are sent, never the user's token.
     var requiresAuthentication: Bool { get }
 }
 

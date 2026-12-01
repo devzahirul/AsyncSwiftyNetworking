@@ -181,6 +181,7 @@ The token is only sent where it can't leak:
 - **HTTPS only.** It's never sent over plain `http`, except to `localhost` during development.
 - **Allowed hosts only.** When `allowedHosts` is set, only those hosts get it.
 - **Opt-out endpoints.** Requests whose endpoint sets `requiresAuthentication = false` don't get it.
+- **Requests with their own credentials.** A request that sets its own `Authorization` header, with `.authorize(_:)` or in its endpoint's `headers`, keeps it. The user's token never replaces it, and a 401 on it doesn't start a token refresh.
 
 ### Automatic token refresh
 

@@ -20,6 +20,9 @@ All notable changes to this project are documented here. The format follows
 - Refreshed tokens that couldn't be saved were dropped, so the retry failed with
   `.unauthorized` and a rotated refresh token was lost. They're now kept in memory and saved
   on a later request. (#54)
+- `AuthInterceptor` and `RefreshTokenInterceptor` replaced an `Authorization` header the request
+  set itself, which could send the user's token to a third-party API. A request's own
+  `Authorization` header is now kept, and a 401 on it doesn't start a token refresh. (#63)
 
 ### Added
 - `TokenRefreshHandler.shouldEndSession(after:)` decides which refresh errors end the session.

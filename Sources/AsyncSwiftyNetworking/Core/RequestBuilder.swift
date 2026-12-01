@@ -219,7 +219,11 @@ public struct RequestBuilder: Endpoint, Sendable {
 
     // MARK: - Convenience Methods
 
-    /// Creates a builder with authorization header
+    /// Sends this request with its own `Authorization` header.
+    ///
+    /// The header is kept as is: `AuthInterceptor` and `RefreshTokenInterceptor` don't replace it
+    /// with the user's token, and a 401 on it is reported instead of starting a token refresh.
+    /// The same applies to an `Authorization` header in any endpoint's `headers`.
     /// - Parameters:
     ///   - token: The access token
     ///   - scheme: The auth scheme (default: Bearer)
