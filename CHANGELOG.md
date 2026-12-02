@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-02
+
+A security and reliability release, source-compatible with 2.0. Token refresh now handles
+logouts and failures correctly, logs keep credentials and personal data out, and requests,
+retries and view models behave correctly in cases that used to fail. Each fix comes with a
+regression test that fails on 2.0.0.
+
+**Upgrading:** no code changes are needed. Review the **Changed** section: requests waiting on
+a refresh that failed for a temporary reason now fail with that error instead of
+`.unauthorized`, more log fields are redacted, and 501/505 responses are no longer retried
+while 408 is.
+
+### Highlights
+- Logging out while a token is being refreshed can no longer sign the user back in, and a
+  timeout during a refresh no longer logs the user out. (#55, #54)
+- `LoggingInterceptor` recognises sensitive fields however they're spelled and removes JWTs
+  anywhere, and costs microseconds per response when nothing is being logged. (#60)
+- `send(_:)` and `data(_:)` for responses without a body and for raw bytes. (#56)
+
 ### Fixed
 - Logging out while a token refresh was running signed the user back in: the refresh saved
   new tokens after the logout. A refresh that finishes after the session ended is now
@@ -187,6 +206,7 @@ requires a `baseUrl`. Everything else is source-compatible, but some defaults ch
 
 See the [tags](https://github.com/devzahirul/AsyncSwiftyNetworking/tags) for earlier releases.
 
-[Unreleased]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.0.0...HEAD
+[Unreleased]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.1.0...HEAD
+[2.1.0]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/1.0.4...2.0.0
 [1.0.4]: https://github.com/devzahirul/AsyncSwiftyNetworking/releases/tag/1.0.4

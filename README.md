@@ -56,7 +56,7 @@ Add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/devzahirul/AsyncSwiftyNetworking.git", from: "2.0.0")
+    .package(url: "https://github.com/devzahirul/AsyncSwiftyNetworking.git", from: "2.1.0")
 ]
 ```
 
