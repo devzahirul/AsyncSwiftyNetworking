@@ -226,14 +226,20 @@ public extension URLSessionNetworkClient {
 // MARK: - Supporting Types
 
 /// Response type for raw data requests
+///
+/// The client fills it with the raw response body; it can't be decoded from JSON.
 public struct RawDataResponse: HTTPResponseDecodable {
     public let data: Data
     public var statusCode: Int?
 
+    /// Always throws: a `RawDataResponse` holds the raw body, which only the client can provide.
+    /// Before 2.1 this returned empty data, so decoding one silently lost the body.
     public init(from decoder: Decoder) throws {
-        // This won't actually be used - we need a different approach
-        self.data = Data()
-        self.statusCode = nil
+        throw DecodingError.dataCorrupted(DecodingError.Context(
+            codingPath: decoder.codingPath,
+            debugDescription: "RawDataResponse holds the raw response body and can't be decoded from JSON. "
+                + "Use URLSessionNetworkClient.data(_:) or send(_:as: RawDataResponse.self)."
+        ))
     }
 
     init(data: Data, statusCode: Int?) {

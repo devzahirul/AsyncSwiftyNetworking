@@ -216,14 +216,20 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             throw NetworkError.invalidURL
         }
 
-        // A query written into the path ("/search?q=swift") becomes query items.
+        // A query written into the path ("/search?q=swift") becomes query items. Both parts are
+        // percent-encoded where needed, keeping escapes already there (issue #57), so "%20"
+        // stays "%20" and an escaped "?" ("%3F") stays in the path.
         let pathParts = endpoint.path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
-        let endpointPath = pathParts.first.map(String.init) ?? ""
-        let pathQueryItems = pathParts.count > 1
-            ? URLComponents(string: "?" + pathParts[1])?.queryItems ?? []
-            : []
+        let endpointPath = Self.encodingKeepingEscapes(pathParts.first ?? "", allowed: .urlPathAllowed)
+        var pathQueryItems: [URLQueryItem] = []
+        if pathParts.count > 1 {
+            var query = URLComponents()
+            query.percentEncodedQuery = Self.encodingKeepingEscapes(pathParts[1], allowed: .urlQueryAllowed)
+            pathQueryItems = query.queryItems ?? []
+        }
 
-        urlComponents.path = Self.joinPaths(urlComponents.path, endpointPath)
+        // Work on the encoded path, so the base URL's own escapes ("/a%2Fb") survive too.
+        urlComponents.percentEncodedPath = Self.joinPaths(urlComponents.percentEncodedPath, endpointPath)
         // Keep the base URL's own query (for example an API key), then the endpoint's items.
         Self.setQueryItems(
             (urlComponents.queryItems ?? []) + pathQueryItems + (endpoint.queryItems ?? []),
@@ -258,8 +264,13 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
             request.setValue(logLevelValue, forHTTPHeaderField: LoggingInterceptor.logLevelHeader)
         }
 
-        // Tell the auth interceptors to leave this request alone.
-        if !endpoint.requiresAuthentication {
+        // Tell the auth interceptors to leave this request alone: it doesn't use the user's token,
+        // or it brings its own credentials. The session token must never replace an Authorization
+        // header the endpoint set itself, and a 401 on that header can't be fixed by a refresh.
+        let bringsOwnCredentials = endpoint.headers?.keys.contains {
+            $0.caseInsensitiveCompare("Authorization") == .orderedSame
+        } ?? false
+        if !endpoint.requiresAuthentication || bringsOwnCredentials {
             request.setValue("true", forHTTPHeaderField: AuthInterceptor.skipAuthenticationHeader)
         }
 
@@ -272,10 +283,15 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     /// Runs `operation` under the configured retry policy.
     func withRetry<R>(_ request: URLRequest, _ operation: () async throws -> R) async throws -> R {
-        if configuration.retryPolicy == .none {
-            return try await operation()
+        do {
+            if configuration.retryPolicy == .none {
+                return try await operation()
+            }
+            return try await retryExecutor.execute(with: configuration.retryPolicy, request: request, operation: operation)
+        } catch let failure as RetryableFailure {
+            // Only the retry logic needs the details; callers get the NetworkError.
+            throw failure.error
         }
-        return try await retryExecutor.execute(with: configuration.retryPolicy, request: request, operation: operation)
     }
 
     /// Maximum number of retry attempts for token refresh

@@ -87,7 +87,8 @@ struct RetrySafetyTests {
         // 2^200 seconds would overflow when converted to nanoseconds; it must be capped instead.
         #expect(executor.delay(before: 200, after: NetworkError.timeout, policy: policy) == RetryPolicy.maximumDelay)
         #expect(executor.delay(before: 2000, after: NetworkError.timeout, policy: policy) == RetryPolicy.maximumDelay)
-        #expect(executor.delay(before: 0, after: NetworkError.rateLimited(retryAfter: 3600), policy: policy) == RetryPolicy.maximumDelay)
+        // A server asking for longer than the cap gets no retry at all (issue #58).
+        #expect(executor.delay(before: 0, after: NetworkError.rateLimited(retryAfter: 3600), policy: policy) == nil)
     }
 
     @Test("Negative delays become zero")

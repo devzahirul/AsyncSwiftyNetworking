@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import AsyncSwiftyNetworking
 
-/// Regression tests for issue #18: how base URLs, paths and query items combine.
+/// Regression tests for issues #18 and #57: how base URLs, paths and query items combine.
 @Suite("URL building")
 struct URLBuildingTests {
 
@@ -45,7 +45,30 @@ struct URLBuildingTests {
         Case(baseURL: "https://api.test.com", endpoint: .get("/users").query("phone", "+8801700000000"),
              expected: "https://api.test.com/users?phone=%2B8801700000000"),
         Case(baseURL: "https://api.test.com", endpoint: .get("/search").query("q", "hello world"),
-             expected: "https://api.test.com/search?q=hello%20world")
+             expected: "https://api.test.com/search?q=hello%20world"),
+        // Escapes already in the path are kept, not encoded a second time (issue #57)
+        Case(baseURL: "https://api.test.com", endpoint: .get("/files/a%20b.txt"),
+             expected: "https://api.test.com/files/a%20b.txt"),
+        Case(baseURL: "https://api.test.com", endpoint: .get("/files/what%3F.txt"),
+             expected: "https://api.test.com/files/what%3F.txt"),
+        Case(baseURL: "https://api.test.com", endpoint: .get("/caf%C3%A9"),
+             expected: "https://api.test.com/caf%C3%A9"),
+        Case(baseURL: "https://api.test.com/a%2Fb", endpoint: .get("/c"),
+             expected: "https://api.test.com/a%2Fb/c"),
+        // Characters that need encoding are still encoded, as before
+        Case(baseURL: "https://api.test.com", endpoint: .get("/files/50%.txt"),
+             expected: "https://api.test.com/files/50%25.txt"),
+        Case(baseURL: "https://api.test.com", endpoint: .get("/search/hello world"),
+             expected: "https://api.test.com/search/hello%20world"),
+        Case(baseURL: "https://api.test.com", endpoint: .get("/tags/c#"),
+             expected: "https://api.test.com/tags/c%23"),
+        Case(baseURL: "https://api.test.com", endpoint: .get("/emoji/😀"),
+             expected: "https://api.test.com/emoji/%F0%9F%98%80"),
+        // A query written in the path is never dropped, whatever it contains
+        Case(baseURL: "https://api.test.com", endpoint: .get("/search?q=hello world&page=2"),
+             expected: "https://api.test.com/search?q=hello%20world&page=2"),
+        Case(baseURL: "https://api.test.com", endpoint: .get("/search?q=a%26b"),
+             expected: "https://api.test.com/search?q=a%26b")
     ]
 
     @Test("Base URL, path and query items combine correctly", arguments: cases)

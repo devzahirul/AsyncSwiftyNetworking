@@ -78,10 +78,11 @@ let client = URLSessionNetworkClient(baseURL: URL(string: "https://api.example.c
 
 let me: User = try await client.send(.get("/me"))
 let team = try await client.send(.get("/teams/42/members"), as: [User].self)
-try await client.requestVoid(.delete("/sessions/current"))   // succeeds on 204 No Content
+try await client.send(.delete("/sessions/current"))           // no body needed: succeeds on 204 No Content
+let (pdf, response) = try await client.data(.get("/invoices/7.pdf"))   // raw bytes
 ```
 
-`send` decodes any `Decodable`. The older `request(_:)` API still works for models that conform to `HTTPResponseDecodable`.
+`send` decodes any `Decodable`; `Data` means the raw body. Without a result type it checks the status and ignores the body, and `data(_:)` returns the bytes with the `HTTPURLResponse`. All of them run through the same interceptors, retries and status checks, and each has a `baseUrl:` variant. The older `request(_:)` API still works for models that conform to `HTTPResponseDecodable`.
 
 ## Endpoints and requests
 
@@ -161,6 +162,7 @@ All properties except `path` and `method` have defaults:
 
 - **Paths** are joined to the base URL with exactly one slash.
 - **A query in the path**, such as `"/search?q=swift"`, becomes query items.
+- **Escapes are kept.** A path can already be percent-encoded: `"/files/a%20b.txt"` is sent as is, and `%3F` puts a literal `?` inside a path segment. Characters that aren't allowed in a URL, such as spaces, are encoded.
 - **The base URL's own query** (for example `?api_key=…`) is kept.
 - **A `+` in a query value** is encoded, so `C++` and `+8801…` arrive intact.
 
@@ -181,6 +183,7 @@ The token is only sent where it can't leak:
 - **HTTPS only.** It's never sent over plain `http`, except to `localhost` during development.
 - **Allowed hosts only.** When `allowedHosts` is set, only those hosts get it.
 - **Opt-out endpoints.** Requests whose endpoint sets `requiresAuthentication = false` don't get it.
+- **Requests with their own credentials.** A request that sets its own `Authorization` header, with `.authorize(_:)` or in its endpoint's `headers`, keeps it. The user's token never replaces it, and a 401 on it doesn't start a token refresh.
 
 ### Automatic token refresh
 
@@ -238,15 +241,17 @@ let client = URLSessionNetworkClient(
 
 Before anything reaches OSLog, these values are replaced with `REDACTED`:
 
-| Where | Redacted by default |
-|---|---|
-| Headers | `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-Auth-Token`, … |
-| Query parameters | `api_key`, `access_token`, `refresh_token`, `token`, `password`, `client_secret`, … |
-| JSON and form fields | `password`, `token`, `access_token`, `refresh_token`, `otp`, `pin`, `card_number`, `cvv`, … |
+- **Sensitive names, however they're spelled.** Header, query and JSON or form field names are split into words, so `access_token`, `accessToken` and `X-Access-Token` are treated alike. Values are redacted when the name holds credentials (`password`, `refresh_token`, `client_secret`, `apiKey`, `session_id`, `Cookie`, `code_verifier`), payment or identity data (`card_number`, `cvv`, `iban`, `ssn`, `passport_number`, `date_of_birth`), or contact details (`email`, `phone`). Names that only describe such a value stay visible: `token_type`, `max_tokens`, `expires_in`, `author`, `session_count`.
+- **JWTs, by their shape**, wherever they appear: in any field, header, query parameter or path.
+- **Email addresses in URL paths**, and an OAuth authorization `code` next to `grant_type` or `state`.
+- **Names you list** in `redactedHeaders`, `redactedQueryItems` and `redactedBodyKeys`.
 
+Name rules can't know every API, so add your own sensitive names to those sets. To see a value the rules hide, pass `redactsSensitiveNames: false`; only the listed names are then redacted.
+
+- **System log privacy:** each line's method, status code and host are public. The path and query are private, stored as a hash, and headers and bodies are private. Outside a debugger, the log shows `GET https://api.example.com <mask.hash: …>`.
+- **No cost when nobody's watching:** headers and bodies are formatted only if their debug-level message is actually recorded, for example while Xcode or Console is attached. Otherwise logging a response costs microseconds, whatever its size.
 - **What's never logged:** multipart and binary bodies.
 - **Long bodies** are truncated.
-- **Configurable:** the redaction lists and the length limit are set in the initializer.
 - **Per request:** the interceptor's `level` is a ceiling. A request can lower it or turn logging off with `.noLogging()` / `loggingEnabled = false`, and its response follows the same setting.
 
 ## Retries and timeouts
@@ -261,12 +266,14 @@ let client = URLSessionNetworkClient(
 )
 ```
 
-- **What's retried:** timeouts, lost connections, 5xx responses and 429 responses.
+- **What's retried:** failures that can go away on their own, the same set as Alamofire's default policy:
+  - transport errors such as timeouts, lost connections, failed DNS lookups and servers that can't be reached (`RetryPolicy.retryableURLErrorCodes`);
+  - responses 408, 429, 500, 502, 503 and 504 (`RetryPolicy.retryableStatusCodes`). Statuses such as 501 Not Implemented won't change on a retry.
 - **Which requests:** only safe ones, meaning GET, HEAD, OPTIONS, PUT, DELETE and TRACE. POST and PATCH are retried only if they carry an `Idempotency-Key` header, so an order or payment is never sent twice.
 - **Delays:**
-  - a 429 waits for its `Retry-After` time, given in seconds or as an HTTP date;
-  - backoff delays get random jitter;
-  - every delay is capped at 60 seconds.
+  - a 429 or a 503 waits for its `Retry-After` time, given in seconds or as an HTTP date;
+  - when `Retry-After` asks for more than 60 seconds, the request isn't retried: it fails at once, and a 429 reports the delay in `.rateLimited(retryAfter:)`, so you can schedule the next attempt;
+  - backoff delays get random jitter, and are capped at 60 seconds.
 - **Presets:** `NetworkConfiguration.default` doesn't retry. `.mobile` retries three times with backoff, uses a 20-second timeout and follows the server's cache headers.
 
 ## Errors
@@ -310,8 +317,8 @@ let page: PaginatedResponse<Article> = try await client.requestPaginated(
 )
 
 // Raw bytes, or no body at all
-let pdf: Data = try await client.requestData(.get("/invoices/7.pdf"))
-try await client.requestVoid(.delete("/drafts/7"))
+let (pdf, _) = try await client.data(.get("/invoices/7.pdf"))
+try await client.send(.delete("/drafts/7"))
 ```
 
 `upload` and `request` return types that conform to `HTTPResponseDecodable`.
