@@ -10,6 +10,10 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
     case invalidURL
 
     /// No data was returned from the server.
+    ///
+    /// The client never produces this error: an empty body is decoded, or reported as
+    /// `decodingError`. It will be removed in 3.0 (#50).
+    @available(*, deprecated, message: "Never produced by the client; it will be removed in 3.0.")
     case noData
 
     /// Failed to decode the response data.
@@ -43,7 +47,11 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
     case sslError
 
     /// All retry attempts have been exhausted.
+    ///
+    /// The client never produces this error: after the last retry it throws the last attempt's
+    /// error, which says what went wrong. It will be removed in 3.0 (#50).
     /// - Parameter attempts: The number of attempts made.
+    @available(*, deprecated, message: "Never produced: the last attempt's error is thrown instead. It will be removed in 3.0.")
     case retryExhausted(attempts: Int)
 
     /// The request was rate limited.
@@ -143,6 +151,15 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         }
     }
 
+    /// Whether this is a `304 Not Modified` reply to a conditional request (for example one made
+    /// with `RequestBuilder.ifNoneMatch(_:)`): the copy you already have is current, so use it.
+    public var isNotModified: Bool {
+        if case .serverError(304, _, _) = self {
+            return true
+        }
+        return false
+    }
+
     /// Checks if this is a "not found" error.
     public var isNotFound: Bool {
         switch self {
@@ -221,6 +238,9 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         case .decodingError:
             return "We couldn't process the server's response. Please contact support."
         case .serverError(let statusCode, let message, _):
+            if statusCode == 304 {
+                return "The content hasn't changed since it was last loaded."
+            }
             if let message = message, !message.isEmpty {
                 return message
             }

@@ -12,7 +12,6 @@ struct NetworkErrorTests {
     @Test("Errors are equatable")
     func testEquatable() {
         #expect(NetworkError.invalidURL == NetworkError.invalidURL)
-        #expect(NetworkError.noData == NetworkError.noData)
         #expect(NetworkError.timeout == NetworkError.timeout)
         #expect(NetworkError.noConnection == NetworkError.noConnection)
         #expect(NetworkError.cancelled == NetworkError.cancelled)
@@ -27,9 +26,6 @@ struct NetworkErrorTests {
         #expect(NetworkError.serverError(statusCode: 500) == NetworkError.serverError(statusCode: 500))
         #expect(NetworkError.serverError(statusCode: 500) != NetworkError.serverError(statusCode: 404))
 
-        #expect(NetworkError.retryExhausted(attempts: 3) == NetworkError.retryExhausted(attempts: 3))
-        #expect(NetworkError.retryExhausted(attempts: 3) != NetworkError.retryExhausted(attempts: 5))
-
         #expect(NetworkError.rateLimited(retryAfter: 60) == NetworkError.rateLimited(retryAfter: 60))
         #expect(NetworkError.rateLimited(retryAfter: nil) == NetworkError.rateLimited(retryAfter: nil))
     }
@@ -40,12 +36,6 @@ struct NetworkErrorTests {
     func testInvalidURLDescription() {
         let error = NetworkError.invalidURL
         #expect(error.localizedDescription == "The URL provided was invalid.")
-    }
-
-    @Test("noData has correct description")
-    func testNoDataDescription() {
-        let error = NetworkError.noData
-        #expect(error.localizedDescription == "No data was returned from the server.")
     }
 
     @Test("decodingError has correct description")
@@ -90,10 +80,16 @@ struct NetworkErrorTests {
         #expect(error.localizedDescription == "A secure connection could not be established.")
     }
 
-    @Test("retryExhausted has correct description")
-    func testRetryExhaustedDescription() {
-        let error = NetworkError.retryExhausted(attempts: 5)
-        #expect(error.localizedDescription.contains("5"))
+    /// The cases the client never produces still work while they exist (until 3.0). Deprecated,
+    /// so that using them here doesn't warn.
+    @available(*, deprecated)
+    @Test("Deprecated cases still compare and describe themselves")
+    func deprecatedCasesStillWork() {
+        #expect(NetworkError.noData == NetworkError.noData)
+        #expect(NetworkError.noData.localizedDescription == "No data was returned from the server.")
+        #expect(NetworkError.retryExhausted(attempts: 3) == NetworkError.retryExhausted(attempts: 3))
+        #expect(NetworkError.retryExhausted(attempts: 3) != NetworkError.retryExhausted(attempts: 5))
+        #expect(NetworkError.retryExhausted(attempts: 5).localizedDescription.contains("5"))
     }
 
     @Test("rateLimited with retryAfter shows seconds")

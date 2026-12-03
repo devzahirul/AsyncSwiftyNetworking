@@ -173,6 +173,10 @@ public extension URLSessionNetworkClient {
             return .success(response)
         } catch let error as NetworkError {
             return .failure(error)
+        } catch is CancellationError {
+            // The caller went away (for example, a view's `.task` was cancelled). Report it as a
+            // cancellation, which UIs ignore, not as a failure to show.
+            return .failure(.cancelled)
         } catch {
             return .failure(.underlying(error.localizedDescription))
         }

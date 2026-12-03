@@ -307,6 +307,10 @@ public enum RefreshTokenError: Error {
     /// Throw it from a `TokenRefreshHandler` to end the session.
     case refreshTokenExpired
     /// Too many refresh attempts.
+    ///
+    /// Never thrown: the client retries a request once after a refresh and then reports
+    /// `NetworkError.unauthorized`. It will be removed in 3.0 (#50).
+    @available(*, deprecated, message: "Never thrown; it will be removed in 3.0.")
     case maxRetriesExceeded
 }
 

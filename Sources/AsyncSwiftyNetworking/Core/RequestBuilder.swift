@@ -239,6 +239,9 @@ public struct RequestBuilder: Endpoint, Sendable {
     }
 
     /// Adds If-None-Match header for conditional requests
+    ///
+    /// When the resource hasn't changed, the server replies `304 Not Modified`, which arrives as
+    /// an error with `isNotModified == true`: keep using the copy you have.
     /// - Parameter etag: The ETag to check against
     /// - Returns: A new builder with the header added
     public func ifNoneMatch(_ etag: String) -> RequestBuilder {

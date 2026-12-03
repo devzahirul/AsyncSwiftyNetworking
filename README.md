@@ -299,6 +299,7 @@ do {
 
 - **`userMessage`** is text you can show to users.
 - **`recoveryAction`** (with `buttonTitle`) suggests what to do next.
+- **`isNotModified`** is `true` for a `304` reply to a conditional request (`.ifNoneMatch(etag)`): keep the copy you have.
 - **`isRetryable`** tells you whether trying again could help.
 
 ## Uploads, pagination and raw responses
