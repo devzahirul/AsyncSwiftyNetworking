@@ -36,7 +36,8 @@ struct PublicAPICoverageTests {
         #expect(sent.httpMethod == "POST")
         #expect(sent.url?.absoluteString == "https://api.test.com/photos")
         #expect(sent.value(forHTTPHeaderField: "Content-Type") == "multipart/form-data; boundary=test-boundary")
-        let body = String(decoding: try #require(sent.httpBody), as: UTF8.self)
+        let bodyData = try #require(sent.httpBody)
+        let body = try #require(String(bytes: bodyData, encoding: .utf8))
         #expect(body.contains("--test-boundary\r\n"))
         #expect(body.contains(#"name="caption""#) && body.contains("Hello"))
         #expect(body.contains(#"filename="a.png""#) && body.contains("Content-Type: image/png") && body.contains("PNGDATA"))
@@ -184,7 +185,9 @@ struct PublicAPICoverageTests {
         let endpoint = RequestBuilder.post("/signup").encoder(encoder).body(value)
 
         // Setting the encoder after body(_:) has no effect yet: see issue #95.
-        #expect(String(decoding: try #require(endpoint.body), as: UTF8.self) == #"{"created_at":100,"first_name":"Ada"}"#)
+        let bodyData = try #require(endpoint.body)
+        let json = try #require(String(bytes: bodyData, encoding: .utf8))
+        #expect(json == #"{"created_at":100,"first_name":"Ada"}"#)
     }
 
     // MARK: - requestResult
@@ -234,24 +237,36 @@ struct PublicAPICoverageTests {
 @Suite("NetworkError descriptions and classification")
 struct NetworkErrorCoverageTests {
 
-    /// Every non-deprecated case, with the values its properties should have.
-    static let cases: [(error: NetworkError, userMessage: String, isClientError: Bool)] = [
-        (.invalidURL, "The request could not be completed. Please try again.", false),
-        (.decodingError("x"), "We couldn't process the server's response. Please contact support.", false),
-        (.serverError(statusCode: 400), "Something went wrong. Please try again.", true),
-        (.serverError(statusCode: 422, message: ""), "Something went wrong. Please try again.", true),
-        (.serverError(statusCode: 409, message: "Email already used"), "Email already used", true),
-        (.serverError(statusCode: 503), "The server is temporarily unavailable. Please try again later.", false),
-        (.underlying("x"), "An unexpected error occurred. Please try again.", false),
-        (.unknown, "An unknown error occurred. Please try again.", false),
-        (.timeout, "The request timed out. Please check your connection and try again.", false),
-        (.noConnection, "No internet connection. Please check your network settings.", false),
-        (.cancelled, "The request was cancelled.", false),
-        (.sslError, "A secure connection could not be established. Please contact support.", false),
-        (.rateLimited(retryAfter: 30), "Too many requests. Please wait 30 seconds.", false),
-        (.rateLimited(retryAfter: nil), "Too many requests. Please wait a moment before trying again.", false),
-        (.unauthorized, "Your session has expired. Please sign in again.", true),
-        (.notFound, "The requested item could not be found.", true)
+    /// A non-deprecated case, with the values its properties should have.
+    struct Expected: Sendable {
+        let error: NetworkError
+        let userMessage: String
+        let isClientError: Bool
+
+        init(_ error: NetworkError, _ userMessage: String, _ isClientError: Bool) {
+            self.error = error
+            self.userMessage = userMessage
+            self.isClientError = isClientError
+        }
+    }
+
+    static let cases: [Expected] = [
+        Expected(.invalidURL, "The request could not be completed. Please try again.", false),
+        Expected(.decodingError("x"), "We couldn't process the server's response. Please contact support.", false),
+        Expected(.serverError(statusCode: 400), "Something went wrong. Please try again.", true),
+        Expected(.serverError(statusCode: 422, message: ""), "Something went wrong. Please try again.", true),
+        Expected(.serverError(statusCode: 409, message: "Email already used"), "Email already used", true),
+        Expected(.serverError(statusCode: 503), "The server is temporarily unavailable. Please try again later.", false),
+        Expected(.underlying("x"), "An unexpected error occurred. Please try again.", false),
+        Expected(.unknown, "An unknown error occurred. Please try again.", false),
+        Expected(.timeout, "The request timed out. Please check your connection and try again.", false),
+        Expected(.noConnection, "No internet connection. Please check your network settings.", false),
+        Expected(.cancelled, "The request was cancelled.", false),
+        Expected(.sslError, "A secure connection could not be established. Please contact support.", false),
+        Expected(.rateLimited(retryAfter: 30), "Too many requests. Please wait 30 seconds.", false),
+        Expected(.rateLimited(retryAfter: nil), "Too many requests. Please wait a moment before trying again.", false),
+        Expected(.unauthorized, "Your session has expired. Please sign in again.", true),
+        Expected(.notFound, "The requested item could not be found.", true)
     ]
 
     @Test("userMessage is the expected text for every case", arguments: cases.indices)
