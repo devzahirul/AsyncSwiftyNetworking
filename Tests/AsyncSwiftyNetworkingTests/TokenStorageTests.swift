@@ -65,11 +65,19 @@ struct TokenStorageTests {
 
     // MARK: - UserDefaultsTokenStorage Tests
 
+    /// A defaults suite of its own for each test. Tests in a suite run in parallel, and sharing
+    /// `UserDefaults.standard` made them flaky on Linux, where `synchronize()` writes the domain
+    /// to disk and reads it back, dropping values another test had just set (issue #89).
+    private func isolatedDefaults() throws -> (defaults: UserDefaults, suiteName: String) {
+        let suiteName = "AsyncSwiftyNetworkingTests.\(UUID().uuidString)"
+        return (try #require(UserDefaults(suiteName: suiteName)), suiteName)
+    }
+
     @Test("UserDefaultsTokenStorage stores and retrieves token")
-    func testUserDefaultsTokenStorage() {
-        // Use a unique key to avoid conflicts
-        let key = "test_token_\(UUID().uuidString)"
-        let storage = UserDefaultsTokenStorage(key: key)
+    func testUserDefaultsTokenStorage() throws {
+        let (defaults, suiteName) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let storage = UserDefaultsTokenStorage(key: "test_token", defaults: defaults)
 
         // Clean up any existing value
         storage.clear()
@@ -84,9 +92,10 @@ struct TokenStorageTests {
     }
 
     @Test("UserDefaultsTokenStorage uses correct key")
-    func testUserDefaultsTokenStorageKey() {
-        let key = "custom_key_\(UUID().uuidString)"
-        let defaults = UserDefaults.standard
+    func testUserDefaultsTokenStorageKey() throws {
+        let (defaults, suiteName) = try isolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let key = "custom_key"
         let storage = UserDefaultsTokenStorage(key: key, defaults: defaults)
 
         storage.save("test-value")
