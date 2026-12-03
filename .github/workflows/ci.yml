@@ -166,7 +166,7 @@ jobs:
         working-directory: Tests/iOSTestHost
         run: xcodegen generate
 
-      - name: Pick and boot an iPhone simulator
+      - name: Pick an iPhone simulator
         id: simulator
         run: |
           UDID=$(xcrun simctl list devices available --json | python3 -c '
@@ -181,24 +181,14 @@ jobs:
           print("Using %s (%s)" % (device["name"], runtime), file=sys.stderr)
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          # Boot now, so the simulator starts while the tests compile.
-          xcrun simctl boot "$UDID"
 
-      - name: Build tests
-        run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -project Tests/iOSTestHost/iOSTestHost.xcodeproj \
-            -scheme iOSTestHost \
-            -destination "id=${{ steps.simulator.outputs.udid }}"
-
-      - name: Wait for the simulator
-        run: xcrun simctl bootstatus "${{ steps.simulator.outputs.udid }}" -b
-
+      # Booting the simulator early, to overlap it with the build, was measured slower (#73):
+      # xcodebuild waited about 3 minutes for the booting simulator before compiling, and the
+      # compile itself slowed. One `xcodebuild test` builds first and boots after.
       - name: Test
         run: |
           set -o pipefail
-          xcodebuild test-without-building \
+          xcodebuild test \
             -project Tests/iOSTestHost/iOSTestHost.xcodeproj \
             -scheme iOSTestHost \
             -destination "id=${{ steps.simulator.outputs.udid }}"
@@ -261,9 +251,10 @@ jobs:
         run: '"$RUNNER_TEMP/actionlint" -color'
 
   ci-passed:
-    # The one check branch protection requires. A job skipped because the pull request
-    # didn't need it is fine; a failed or cancelled one isn't, and neither is a skip caused
-    # by `changes` itself failing.
+    # The one check branch protection requires. Only `success` and `skipped` (a job the pull
+    # request didn't need) pass; any other result fails, including ones GitHub doesn't
+    # document, such as `abandoned` for a job no runner ever picked up. A skip caused by
+    # `changes` itself failing doesn't pass either.
     name: CI passed
     if: always()
     needs: [changes, spm, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows]
@@ -279,9 +270,9 @@ jobs:
             echo "::error::Change detection didn't succeed, so the other jobs' results can't be trusted."
             exit 1
           fi
-          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key')
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key) (\(.value.result))"')
           if [ -n "$bad" ]; then
-            for job in $bad; do echo "::error::$job didn't pass"; done
+            while IFS= read -r job; do echo "::error::$job didn't pass"; done <<< "$bad"
             exit 1
           fi
           echo "All required jobs passed or weren't needed."
