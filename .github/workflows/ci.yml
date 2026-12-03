@@ -243,29 +243,6 @@ jobs:
           swiftlint version
           swiftlint lint --strict --reporter github-actions-logging
 
-  lint-macos:
-    # TEMPORARY, for #73: the previous macOS SwiftLint job, kept for one run so its output can
-    # be compared with the Linux job above. Removed once they agree.
-    name: SwiftLint (macOS, comparison)
-    runs-on: macos-15
-    timeout-minutes: 10
-    env:
-      SWIFTLINT_VERSION: 0.65.1
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install SwiftLint ${{ env.SWIFTLINT_VERSION }}
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
-            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
-          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
-          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
-
-      - name: Run SwiftLint
-        run: |
-          swiftlint version
-          swiftlint lint --strict --reporter github-actions-logging
-
   workflows:
     name: Lint workflows (actionlint)
     runs-on: ubuntu-latest
@@ -289,7 +266,7 @@ jobs:
     # by `changes` itself failing.
     name: CI passed
     if: always()
-    needs: [changes, spm, thread-sanitizer, platforms, ios-tests, example-app, lint, lint-macos, workflows]
+    needs: [changes, spm, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
