@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `requestResult` reported a cancelled call as `.failure(.underlying("… CancellationError …"))`,
+  so screens showed an error when the user navigated away. It now returns `.failure(.cancelled)`.
+  (#64)
+- A `304 Not Modified` reply to `ifNoneMatch(_:)` was shown to users as "Something went wrong".
+  It's now recognisable with `NetworkError.isNotModified`, and its `userMessage` says the content
+  hasn't changed. (#64)
+
+### Added
+- `NetworkError.isNotModified`. (#64)
+- `NetworkResult.value(forHTTPHeaderField:)`, a case-insensitive header lookup. HTTP/2 sends
+  header names in lowercase, so `headers["ETag"]` could miss. (#64)
+
+### Deprecated
+- `NetworkError.noData`, `NetworkError.retryExhausted` and `RefreshTokenError.maxRetriesExceeded`,
+  which the library never produces; they will be removed in 3.0. Matching them in a `switch`
+  doesn't warn, so exhaustive switches are unaffected. (#64)
+
 ## [2.1.0] - 2026-12-02
 
 A security and reliability release, source-compatible with 2.0. Token refresh now handles

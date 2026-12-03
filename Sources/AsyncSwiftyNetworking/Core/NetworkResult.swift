@@ -8,7 +8,8 @@ public struct NetworkResult<T: HTTPResponseDecodable>: Sendable where T: Sendabl
     /// HTTP status code
     public let statusCode: Int
 
-    /// Response headers
+    /// Response headers, as the platform delivered them. Header names are case-insensitive
+    /// (HTTP/2 sends them in lowercase), so prefer `value(forHTTPHeaderField:)` to look one up.
     public let headers: [String: String]
 
     /// Response URL (after redirects)
@@ -29,6 +30,15 @@ public struct NetworkResult<T: HTTPResponseDecodable>: Sendable where T: Sendabl
         self.headers = headers
         self.url = url
         self.duration = duration
+    }
+
+    /// The value of the header named `field`, ignoring case, like
+    /// `HTTPURLResponse.value(forHTTPHeaderField:)`.
+    public func value(forHTTPHeaderField field: String) -> String? {
+        if let exact = headers[field] {
+            return exact
+        }
+        return headers.first { $0.key.caseInsensitiveCompare(field) == .orderedSame }?.value
     }
 }
 
