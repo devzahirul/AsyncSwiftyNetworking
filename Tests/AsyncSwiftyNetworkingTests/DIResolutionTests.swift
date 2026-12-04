@@ -122,13 +122,19 @@ final class DIResolutionTests: XCTestCase {
     }
 
     /// Regression test for the race the Thread Sanitizer CI job found in the generic services'
-    /// lazily resolved client (issue #24): concurrent callers must all get one instance.
+    /// lazily resolved client (issue #24): concurrent callers must all get one instance, even
+    /// though the container's factory makes a new one on each call.
     func testLazyNetworkClientIsResolvedOnceForConcurrentCallers() {
-        let lazy = LazyNetworkClient()
+        let container = DI()
+        container.register(URLSessionNetworkClient.self) { URLSessionNetworkClient(session: MockURLSession()) }
+        let lazy = LazyNetworkClient(container: container)
         let lock = NSLock()
         var instances: [ObjectIdentifier] = []
         DispatchQueue.concurrentPerform(iterations: 32) { _ in
-            let client = lazy.get { URLSessionNetworkClient(session: MockURLSession()) }
+            guard case .urlSession(let client) = try? lazy.get() else {
+                XCTFail("expected the container's client")
+                return
+            }
             lock.lock()
             instances.append(ObjectIdentifier(client))
             lock.unlock()

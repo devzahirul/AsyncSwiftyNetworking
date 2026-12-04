@@ -11,8 +11,16 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
     @Published public var isSuccess = false
 
     private var service: GenericMutationService<Request, Response>?
+    private var container: DI = .shared
 
+    /// Resolves its service from `DI.shared` on first use.
     public init() {}
+
+    /// Resolves its service from `container` on first use: a container of your own keeps
+    /// registrations apart, for example in tests.
+    public init(container: DI) {
+        self.container = container
+    }
 
     public init(service: GenericMutationService<Request, Response>) {
         self.service = service
@@ -40,7 +48,7 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
         do {
             // GenericMutationService runs the request off the main actor. Awaiting it directly
             // (rather than in a detached task) keeps it cancellable with the calling task.
-            let response = try await getService().execute(request)
+            let response = try await resolveService().execute(request)
             self.response = response
             isSuccess = true
             await onSuccess(response)
@@ -68,14 +76,20 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
         // Override in subclass
     }
 
-    private func getService() -> GenericMutationService<Request, Response> {
-        if service == nil {
-            service = DI.shared.resolve(GenericMutationService<Request, Response>.self)
+    /// The service, resolved from the container on first use. A missing registration is
+    /// reported as an error, like any other failure, instead of stopping the app.
+    private func resolveService() throws -> GenericMutationService<Request, Response> {
+        if let service {
+            return service
         }
-        guard let resolvedService = service else {
-            fatalError("[GenericMutationService<\(Request.self), \(Response.self)>] resolution failed")
+        let resolved: GenericMutationService<Request, Response>
+        do {
+            resolved = try container.resolveOrThrow(GenericMutationService<Request, Response>.self)
+        } catch let error as DIError {
+            throw NetworkError.underlying(error.description)
         }
-        return resolvedService
+        service = resolved
+        return resolved
     }
 }
 

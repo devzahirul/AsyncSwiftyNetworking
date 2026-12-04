@@ -46,8 +46,12 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Initialization
 
-    /// Internal so tests can use an isolated container. Apps use `DI.shared`.
-    init() {}
+    /// Creates an empty container.
+    ///
+    /// Apps usually use `DI.shared`. A container of your own keeps registrations apart, for
+    /// example in tests that run in parallel: give it to a service or view model with their
+    /// `container:` parameter.
+    public init() {}
 
     // MARK: - Configuration
 

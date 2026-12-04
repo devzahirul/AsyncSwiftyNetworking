@@ -17,22 +17,19 @@ struct CancellationTests {
             return (Data(json.utf8), HTTPURLResponse(url: URL(string: "http://test.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
 
-        // Register mock client with base URL
-        DI.shared.reset()
-
-        // Use the internal init to set baseURL
+        // A container of its own, so suites running in parallel can't change it (#88).
+        let container = DI()
         let client = URLSessionNetworkClient(
             session: mockSession,
             configuration: .default,
             baseURL: "https://test.com"
         )
-        DI.shared.registerSingleton(URLSessionNetworkClient.self, instance: client)
-
-        DI.shared.register(GenericNetworkService<TestUserResponse>.self) {
-            GenericNetworkService(RequestBuilder.get("/test"))
+        container.registerSingleton(URLSessionNetworkClient.self, instance: client)
+        container.register(GenericNetworkService<TestUserResponse>.self) {
+            GenericNetworkService(RequestBuilder.get("/test"), container: container)
         }
 
-        let vm = GenericNetworkViewModel<TestUserResponse>()
+        let vm = GenericNetworkViewModel<TestUserResponse>(container: container)
 
         // Start first load
         vm.loadWithTask()

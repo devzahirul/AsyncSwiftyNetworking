@@ -404,6 +404,15 @@ let client = URLSessionNetworkClient(baseURL: URL(string: "https://api.test")!, 
 let user: User = try await client.send(.get("/me"))
 ```
 
+The generic services accept any `NetworkClient` with a base URL, and the services and view models accept a `DI` container of their own, so tests running in parallel don't share `DI.shared`:
+
+```swift
+let container = DI()
+container.registerSingleton(URLSessionNetworkClient.self, instance: client)
+container.register(GenericNetworkService<User>.self) { GenericNetworkService(.get("/me"), container: container) }
+let viewModel = GenericNetworkViewModel<User>(container: container)
+```
+
 ## Upgrading from 1.x
 
 2.0 removes nothing. Most apps upgrade by changing the version. Check these points:
