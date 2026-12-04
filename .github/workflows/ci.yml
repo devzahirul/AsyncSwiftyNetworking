@@ -1,24 +1,90 @@
 name: CI
 
+# Pull requests, the merge queue and main are tested. Branch pushes without a pull request
+# aren't: running both `push` and `pull_request` tested every PR commit twice, and GitHub runs
+# at most 5 macOS jobs at a time on this plan, so the duplicates queued behind each other.
+# Run the workflow by hand (Actions > CI > Run workflow) to test a branch without a PR.
+#
+# Branch protection requires only the `CI passed` job at the end, so jobs can be added,
+# renamed or skipped without changing the repository settings.
+
 on:
   push:
+    branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
   # Lets the release workflow run exactly these checks on a tagged commit.
   workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request replaces its run; runs on main and in the merge queue
+  # always finish, so every commit that lands has a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    # Decides which jobs a pull request needs. Only paths known to be safe skip anything:
+    # a file this list doesn't know about runs everything. Pushes to main, the merge queue,
+    # manual runs and releases always run everything.
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      swift: ${{ steps.filter.outputs.swift }}
+      example: ${{ steps.filter.outputs.example }}
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
+        with:
+          # A pull request is checked out as GitHub's test merge commit, whose first parent
+          # is the base branch, so one extra commit is enough to diff the whole PR.
+          fetch-depth: 2
+
+      - name: Classify changed files
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+            echo "example=true" >> "$GITHUB_OUTPUT"
+            echo "Not a pull request ($EVENT): running everything."
+            exit 0
+          fi
+
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          echo "Changed files:"
+          sed 's/^/  /' "$RUNNER_TEMP/changed.txt"
+
+          # Documentation and repository metadata: nothing here is compiled or run by CI.
+          docs='(\.md$|^LICENSE$|^\.gitignore$|^\.github/ISSUE_TEMPLATE/|^\.github/CODEOWNERS$|^\.agent/|^\.claude/)'
+          # The example app has its own job; SwiftLint, which also covers it, always runs.
+          example='^Examples/'
+
+          code=$(grep -Ev "$docs|$example" "$RUNNER_TEMP/changed.txt" || true)
+          if [ -n "$code" ]; then swift=true; else swift=false; fi
+          # The example app depends on the library, so a library change rebuilds it too.
+          if [ "$swift" = true ] || grep -Ev "$docs" "$RUNNER_TEMP/changed.txt" | grep -Eq "$example"; then
+            example_app=true
+          else
+            example_app=false
+          fi
+
+          echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          echo "example=$example_app" >> "$GITHUB_OUTPUT"
+          echo "swift=$swift example=$example_app"
+
   spm:
     name: SwiftPM build & test (macOS)
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -35,8 +101,10 @@ jobs:
 
   thread-sanitizer:
     name: Tests with Thread Sanitizer (macOS)
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -44,13 +112,13 @@ jobs:
         run: swift test --sanitize=thread
 
   platforms:
-    name: Build (${{ matrix.platform }})
+    # One job builds every platform in turn. Each build takes 1–2 minutes, so four jobs
+    # spent more time waiting for one of the 5 macOS runners than building.
+    name: Build (iOS, tvOS, watchOS, visionOS Simulators)
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [iOS Simulator, tvOS Simulator, watchOS Simulator, visionOS Simulator]
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
@@ -62,19 +130,32 @@ jobs:
 
       - name: Build library and tests
         run: |
-          set -o pipefail
-          xcodebuild build-for-testing \
-            -scheme AsyncSwiftyNetworking \
-            -destination "generic/platform=${{ matrix.platform }}" \
-            -skipPackagePluginValidation \
-            CODE_SIGNING_ALLOWED=NO
+          failed=()
+          for platform in "iOS Simulator" "tvOS Simulator" "watchOS Simulator" "visionOS Simulator"; do
+            echo "::group::$platform"
+            if ! xcodebuild build-for-testing \
+              -scheme AsyncSwiftyNetworking \
+              -destination "generic/platform=$platform" \
+              -skipPackagePluginValidation \
+              CODE_SIGNING_ALLOWED=NO; then
+              failed+=("$platform")
+            fi
+            echo "::endgroup::"
+          done
+          # Every platform is built before failing, so one run shows all the broken ones.
+          if [ ${#failed[@]} -gt 0 ]; then
+            for platform in "${failed[@]}"; do echo "::error::The build failed for $platform"; done
+            exit 1
+          fi
 
   ios-tests:
     # Runs the suite inside a small host app (Tests/iOSTestHost) so tests get app
     # entitlements; a bare SwiftPM test bundle can't use the Keychain on the simulator.
     name: Test (iOS Simulator, app-hosted)
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
 
@@ -101,6 +182,9 @@ jobs:
           ')
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
+      # Booting the simulator early, to overlap it with the build, was measured slower (#73):
+      # xcodebuild waited about 3 minutes for the booting simulator before compiling, and the
+      # compile itself slowed. One `xcodebuild test` builds first and boots after.
       - name: Test
         run: |
           set -o pipefail
@@ -111,8 +195,10 @@ jobs:
 
   example-app:
     name: Build example app (iOS Simulator)
+    needs: changes
+    if: needs.changes.outputs.example == 'true'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -132,21 +218,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
 
   lint:
+    # SwiftLint's official Linux image, pinned by digest so the rules can't change without
+    # a commit. Linux runners aren't limited the way macOS runners are, so lint never waits.
     name: SwiftLint
-    runs-on: macos-15
-    timeout-minutes: 15
-    env:
-      # Pinned so a new SwiftLint release can't change the rules without a commit.
-      SWIFTLINT_VERSION: 0.65.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057
     steps:
       - uses: actions/checkout@v5
-
-      - name: Install SwiftLint ${{ env.SWIFTLINT_VERSION }}
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/swiftlint.zip" \
-            "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/portable_swiftlint.zip"
-          unzip -q "$RUNNER_TEMP/swiftlint.zip" -d "$RUNNER_TEMP/swiftlint"
-          echo "$RUNNER_TEMP/swiftlint" >> "$GITHUB_PATH"
 
       - name: Run SwiftLint
         run: |
@@ -169,3 +249,30 @@ jobs:
 
       - name: Run actionlint
         run: '"$RUNNER_TEMP/actionlint" -color'
+
+  ci-passed:
+    # The one check branch protection requires. Only `success` and `skipped` (a job the pull
+    # request didn't need) pass; any other result fails, including ones GitHub doesn't
+    # document, such as `abandoned` for a job no runner ever picked up. A skip caused by
+    # `changes` itself failing doesn't pass either.
+    name: CI passed
+    if: always()
+    needs: [changes, spm, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check every job's result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if [ "$(echo "$NEEDS" | jq -r '.changes.result')" != success ]; then
+            echo "::error::Change detection didn't succeed, so the other jobs' results can't be trusted."
+            exit 1
+          fi
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key) (\(.value.result))"')
+          if [ -n "$bad" ]; then
+            while IFS= read -r job; do echo "::error::$job didn't pass"; done <<< "$bad"
+            exit 1
+          fi
+          echo "All required jobs passed or weren't needed."

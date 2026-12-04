@@ -19,8 +19,8 @@ name: Release
 # Swift Package Manager resolves versions from tags, so the tag itself is what
 # users depend on; the GitHub release adds the notes.
 #
-# Pushes and pull requests that change the release or CI workflow run everything
-# as a dry run, without creating a release. (GitHub doesn't apply path filters to
+# Pull requests, and pushes to main, that change the release or CI workflow run
+# everything as a dry run, without creating a release. (GitHub doesn't apply path filters to
 # tag pushes, so a version tag always runs the real release.)
 
 on:
@@ -35,7 +35,7 @@ on:
       - '[0-9]+.[0-9]+.[0-9]+'
       - '[0-9]+.[0-9]+.[0-9]+-*'
     branches:
-      - '**'
+      - main
     paths:
       - .github/workflows/release.yml
       - .github/workflows/ci.yml
