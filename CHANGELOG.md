@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
   that encoder can't encode it, the request fails instead of sending the earlier bytes. (#95)
 
 ### Added
+- `DI.resolveOrThrow(_:)` and `DIError`: a missing registration or a dependency cycle can be
+  handled instead of stopping the app. `register(_:factory:)` accepts throwing factories, so a
+  factory can resolve its dependencies with `resolveOrThrow`. (#90)
 - `NetworkError.isNotModified`. (#64)
 - `NetworkResult.value(forHTTPHeaderField:)`, a case-insensitive header lookup. HTTP/2 sends
   header names in lowercase, so `headers["ETag"]` could miss. (#64)

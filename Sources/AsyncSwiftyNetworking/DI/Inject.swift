@@ -14,14 +14,12 @@ public struct Inject<T> {
 
     public var wrappedValue: T {
         mutating get {
-            if resolved == nil {
-                resolved = DI.shared.resolve(type)
+            if let resolved {
+                return resolved
             }
-            // resolve() uses fatalError for missing registrations,
-            // so resolved is guaranteed non-nil at this point
-            guard let value = resolved else {
-                fatalError("[\(T.self)] DI resolution returned nil unexpectedly")
-            }
+            // `resolve` stops the app with a clear message if `T` isn't registered.
+            let value = DI.shared.resolve(type)
+            resolved = value
             return value
         }
     }
