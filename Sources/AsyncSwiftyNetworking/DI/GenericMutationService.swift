@@ -7,7 +7,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     private let method: HTTPMethod
     private let loggingEnabled: Bool
     private let requiresAuthentication: Bool
-    private let client = LazyNetworkClient()
+    private let client: LazyNetworkClient
 
     /// Initialize with HTTP method and path
     /// - Parameters:
@@ -17,21 +17,70 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     ///     for mutations that carry credentials or personal data, such as login or signup.
     ///   - requiresAuthentication: Whether these requests use the access token. Pass `false`
     ///     for login and signup, so a wrong password is reported instead of refreshing a token.
+    ///   - container: The DI container to resolve a `URLSessionNetworkClient` from, the first
+    ///     time it's needed. Default is `DI.shared`.
     public init(
         _ method: HTTPMethod,
         _ path: String,
         loggingEnabled: Bool = true,
-        requiresAuthentication: Bool = true
+        requiresAuthentication: Bool = true,
+        container: DI = .shared
     ) {
         self.method = method
         self.path = path
         self.loggingEnabled = loggingEnabled
         self.requiresAuthentication = requiresAuthentication
+        self.client = LazyNetworkClient(container: container)
+    }
+
+    /// Initialize with a client that has a base URL.
+    /// - Parameters:
+    ///   - method: The HTTP method.
+    ///   - path: The endpoint path.
+    ///   - loggingEnabled: Whether `LoggingInterceptor` may log these requests.
+    ///   - requiresAuthentication: Whether these requests use the access token.
+    ///   - client: The client that sends the requests.
+    public init(
+        _ method: HTTPMethod,
+        _ path: String,
+        loggingEnabled: Bool = true,
+        requiresAuthentication: Bool = true,
+        client: URLSessionNetworkClient
+    ) {
+        self.method = method
+        self.path = path
+        self.loggingEnabled = loggingEnabled
+        self.requiresAuthentication = requiresAuthentication
+        self.client = LazyNetworkClient(.urlSession(client))
+    }
+
+    /// Initialize with any `NetworkClient`, such as a test double, sending requests to `baseURL`.
+    /// - Parameters:
+    ///   - method: The HTTP method.
+    ///   - path: The endpoint path.
+    ///   - loggingEnabled: Whether `LoggingInterceptor` may log these requests.
+    ///   - requiresAuthentication: Whether these requests use the access token.
+    ///   - client: The client that sends the requests.
+    ///   - baseURL: The base URL for the requests.
+    public init(
+        _ method: HTTPMethod,
+        _ path: String,
+        loggingEnabled: Bool = true,
+        requiresAuthentication: Bool = true,
+        client: any NetworkClient,
+        baseURL: String
+    ) {
+        self.method = method
+        self.path = path
+        self.loggingEnabled = loggingEnabled
+        self.requiresAuthentication = requiresAuthentication
+        self.client = LazyNetworkClient(.client(client, baseURL: baseURL))
     }
 
     /// Execute the mutation with request body
+    /// - Throws: `NetworkError` if the request fails, or if no client was given and none is
+    ///   registered in the container.
     public func execute(_ request: Request) async throws -> Response {
-        let resolvedClient = getClient()
         var builder = createBuilder().body(request)
         if !loggingEnabled {
             builder = builder.noLogging()
@@ -39,7 +88,7 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         if !requiresAuthentication {
             builder = builder.noAuthentication()
         }
-        return try await resolvedClient.request(builder)
+        return try await client.request(builder)
     }
 
     private func createBuilder() -> RequestBuilder {
@@ -50,9 +99,5 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         case .delete: return .delete(path)
         case .patch: return .patch(path)
         }
-    }
-
-    private func getClient() -> URLSessionNetworkClient {
-        client.get { DI.shared.resolve(URLSessionNetworkClient.self) }
     }
 }

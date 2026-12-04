@@ -9,7 +9,7 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Storage
 
-    private var factories: [String: () -> Any] = [:]
+    private var factories: [String: () throws -> Any] = [:]
     private var singletons: [String: Any] = [:]
     private var viewModels: [String: AnyObject] = [:]
     private let lock = NSLock()
@@ -46,8 +46,12 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Initialization
 
-    /// Internal so tests can use an isolated container. Apps use `DI.shared`.
-    init() {}
+    /// Creates an empty container.
+    ///
+    /// Apps usually use `DI.shared`. A container of your own keeps registrations apart, for
+    /// example in tests that run in parallel: give it to a service or view model with their
+    /// `container:` parameter.
+    public init() {}
 
     // MARK: - Configuration
 
@@ -58,8 +62,11 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Registration
 
-    /// Register a factory that creates a new instance each time
-    public func register<T>(_ type: T.Type, factory: @escaping () -> T) {
+    /// Register a factory that creates a new instance each time.
+    ///
+    /// The factory may throw, for example by resolving its own dependencies with
+    /// `resolveOrThrow(_:)`. Its errors reach whoever called `resolveOrThrow(_:)`.
+    public func register<T>(_ type: T.Type, factory: @escaping () throws -> T) {
         lock.lock()
         defer { lock.unlock() }
         factories[key(for: type)] = factory
@@ -78,16 +85,38 @@ public final class DI: @unchecked Sendable {
     // factory while holding it deadlocked as soon as the factory resolved a dependency of its
     // own (the usual constructor-injection pattern).
 
-    /// Resolve a dependency
+    /// Resolve a dependency.
+    ///
+    /// Stops the app if the type isn't registered or its dependencies form a cycle, since both
+    /// are setup mistakes. Use `resolveOrThrow(_:)` to handle them instead.
     public func resolve<T>(_ type: T.Type) -> T {
-        guard let instance = tryResolve(type) else {
-            fatalError("[\(type)] not registered in DI container")
+        do {
+            return try resolveOrThrow(type)
+        } catch {
+            fatalError(String(describing: error))
         }
-        return instance
     }
 
-    /// Try to resolve, returns nil if not registered
+    /// Try to resolve, returns nil if the type isn't registered.
+    ///
+    /// Any other failure (a dependency that isn't registered, a dependency cycle, or an error
+    /// thrown by a factory) stops the app, as before. Use `resolveOrThrow(_:)` to handle them.
     public func tryResolve<T>(_ type: T.Type) -> T? {
+        do {
+            return try resolveOrThrow(type)
+        } catch DIError.notRegistered(let name) where name == key(for: type) {
+            return nil
+        } catch {
+            fatalError(String(describing: error))
+        }
+    }
+
+    /// Resolves a dependency, throwing instead of stopping the app when it can't.
+    ///
+    /// - Throws: `DIError.notRegistered` if `type`, or a dependency resolved with this method,
+    ///   isn't registered; `DIError.circularDependency` if resolving it needs itself; or any
+    ///   error a factory throws.
+    public func resolveOrThrow<T>(_ type: T.Type) throws -> T {
         let key = key(for: type)
 
         lock.lock()
@@ -99,9 +128,15 @@ public final class DI: @unchecked Sendable {
             return instance
         }
         guard let factory else {
-            return nil
+            throw DIError.notRegistered(type: key)
         }
-        return withCycleCheck(key) { factory() } as? T
+        let instance = try withCycleCheck(key) { try factory() }
+        guard let typed = instance as? T else {
+            // Types are keyed by name, so a different type with the same name (for example
+            // `Profile` in two modules) can be what's registered (#98). `T` itself isn't.
+            throw DIError.notRegistered(type: key)
+        }
+        return typed
     }
 
     // MARK: - ViewModel Store
@@ -125,7 +160,12 @@ public final class DI: @unchecked Sendable {
         lock.unlock()
 
         // Create outside the lock so the factory can resolve its dependencies.
-        let created = withCycleCheck("viewModel:" + key) { factory() }
+        let created: VM
+        do {
+            created = try withCycleCheck("viewModel:" + key) { factory() }
+        } catch {
+            fatalError(String(describing: error))
+        }
 
         lock.lock()
         defer { lock.unlock() }
@@ -181,19 +221,37 @@ public final class DI: @unchecked Sendable {
 
     private static let resolutionStackKey = "AsyncSwiftyNetworking.DI.resolutionStack"
 
-    /// Runs `body` while recording `key` as being resolved on the current thread, and stops
-    /// with a clear message if the same key is already being resolved (a dependency cycle).
+    /// Runs `body` while recording `key` as being resolved on the current thread, and throws
+    /// `DIError.circularDependency` if the same key is already being resolved.
     /// Factories are synchronous, so one resolution chain always runs on a single thread.
-    private func withCycleCheck<R>(_ key: String, _ body: () -> R) -> R {
+    private func withCycleCheck<R>(_ key: String, _ body: () throws -> R) throws -> R {
         let threadStorage = Thread.current.threadDictionary
         let stack = threadStorage[Self.resolutionStackKey] as? [String] ?? []
         if stack.contains(key) {
-            let cycle = (stack.drop { $0 != key } + [key]).joined(separator: " -> ")
-            fatalError("Circular dependency in DI container: \(cycle)")
+            throw DIError.circularDependency(path: Array(stack.drop { $0 != key }) + [key])
         }
         threadStorage[Self.resolutionStackKey] = stack + [key]
         defer { threadStorage[Self.resolutionStackKey] = stack.isEmpty ? nil : stack }
-        return body()
+        return try body()
+    }
+}
+
+// MARK: - DIError
+
+/// Why the DI container couldn't resolve a dependency.
+public enum DIError: Error, Equatable, Sendable, CustomStringConvertible {
+    /// Nothing is registered for this type.
+    case notRegistered(type: String)
+    /// Resolving a type needed itself, along this path of types.
+    case circularDependency(path: [String])
+
+    public var description: String {
+        switch self {
+        case .notRegistered(let type):
+            return "\(type) isn't registered in the DI container. Register it in DI.configure { ... } first."
+        case .circularDependency(let path):
+            return "Circular dependency in the DI container: \(path.joined(separator: " -> "))"
+        }
     }
 }
 

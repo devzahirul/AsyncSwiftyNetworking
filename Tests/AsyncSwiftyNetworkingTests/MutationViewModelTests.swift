@@ -4,8 +4,7 @@ import XCTest
 /// Regression tests for issue #29: a failed mutation after an earlier success must report the
 /// failure, not the earlier response.
 ///
-/// GenericMutationService resolves its client from `DI.shared`, so these are XCTest cases
-/// (run one at a time) and reset the container around each test.
+/// The service is given its client directly (#88), so these tests don't touch `DI.shared`.
 @MainActor
 final class MutationViewModelTests: XCTestCase {
 
@@ -27,17 +26,14 @@ final class MutationViewModelTests: XCTestCase {
     }
 
     private func makeViewModel(statuses: [Int]) -> GenericMutationViewModel<Credentials, TestUserResponse> {
-        DI.shared.reset()
         let client = URLSessionNetworkClient(
             session: ScriptedSession(statuses: statuses),
             baseURL: "https://api.test.com"
         )
-        DI.shared.registerSingleton(URLSessionNetworkClient.self, instance: client)
-        return GenericMutationViewModel(service: GenericMutationService(.post, "/login"))
+        return GenericMutationViewModel(service: GenericMutationService(.post, "/login", client: client))
     }
 
     func testFailureAfterSuccessReportsTheFailure() async throws {
-        defer { DI.shared.reset() }
         let vm = makeViewModel(statuses: [200, 422])
 
         let first = await vm.execute(Credentials(password: "right"))
@@ -57,7 +53,6 @@ final class MutationViewModelTests: XCTestCase {
     }
 
     func testSuccessClearsThePreviousError() async throws {
-        defer { DI.shared.reset() }
         let vm = makeViewModel(statuses: [422, 200])
 
         _ = await vm.execute(Credentials(password: "wrong"))

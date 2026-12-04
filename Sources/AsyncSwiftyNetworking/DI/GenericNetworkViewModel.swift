@@ -11,8 +11,16 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
 
     private var service: GenericNetworkService<T>?
     private let loads = LoadSequence()
+    private var container: DI = .shared
 
+    /// Resolves its service from `DI.shared` on first load.
     public required init() {}
+
+    /// Resolves its service from `container` on first load: a container of your own keeps
+    /// registrations apart, for example in tests.
+    public init(container: DI) {
+        self.container = container
+    }
 
     /// Initialize with a pre-configured service
     public init(service: GenericNetworkService<T>) {
@@ -94,8 +102,11 @@ public final class GenericNetworkViewModel<T: HTTPResponseDecodable>: Observable
             return existingService
         }
 
-        guard let resolved = DI.shared.tryResolve(GenericNetworkService<T>.self) else {
-            throw NetworkError.underlying("GenericNetworkService<\(T.self)> not registered in DI container. Call DI.configure() first.")
+        let resolved: GenericNetworkService<T>
+        do {
+            resolved = try container.resolveOrThrow(GenericNetworkService<T>.self)
+        } catch let error as DIError {
+            throw NetworkError.underlying(error.description)
         }
 
         service = resolved
@@ -115,8 +126,16 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
 
     private var service: GenericListService<T>?
     private let loads = LoadSequence()
+    private var container: DI = .shared
 
+    /// Resolves its service from `DI.shared` on first load.
     public required init() {}
+
+    /// Resolves its service from `container` on first load: a container of your own keeps
+    /// registrations apart, for example in tests.
+    public init(container: DI) {
+        self.container = container
+    }
 
     public init(service: GenericListService<T>) {
         self.service = service
@@ -197,8 +216,11 @@ public final class GenericListViewModel<T: Decodable>: ObservableObject, Default
             return existingService
         }
 
-        guard let resolved = DI.shared.tryResolve(GenericListService<T>.self) else {
-            throw NetworkError.underlying("GenericListService<\(T.self)> not registered in DI container. Call DI.configure() first.")
+        let resolved: GenericListService<T>
+        do {
+            resolved = try container.resolveOrThrow(GenericListService<T>.self)
+        } catch let error as DIError {
+            throw NetworkError.underlying(error.description)
         }
 
         service = resolved

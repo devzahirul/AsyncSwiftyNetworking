@@ -55,18 +55,17 @@ struct TokenScopeTests {
         #expect(other.value(forHTTPHeaderField: "Authorization") == nil)
     }
 
-    /// `withAuth(baseURL:...)` builds its interceptors this way; it can't be called here
-    /// because it always uses `URLSession.shared`.
-    @Test("A client scoped to its base URL's host doesn't send the token to other hosts")
+    @Test("withAuth sends the token to its base URL's host only")
     func clientScopedToBaseURLHost() async throws {
         let storage = MockTokenStorage()
         storage.mockToken = "secret"
         let session = MockURLSession()
         session.mockSuccess(TestUserResponse(id: 1, name: "Test", email: nil))
-        let hosts = URLComponents(string: "https://api.test.com/v1")?.host.map { Set([$0]) }
-        let client = URLSessionNetworkClient(
-            session: session,
-            requestInterceptors: [AuthInterceptor(storage: storage, allowedHosts: hosts)]
+        let client = URLSessionNetworkClient.withAuth(
+            baseURL: "https://api.test.com/v1",
+            tokenStorage: storage,
+            refreshHandler: MockTokenRefreshHandler(),
+            session: session
         )
 
         let _: TestUserResponse = try await client.request(TestEndpoint.getUsers, baseUrl: "https://api.test.com/v1")

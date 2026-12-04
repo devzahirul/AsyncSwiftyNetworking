@@ -24,11 +24,26 @@ All notable changes to this project are documented here. The format follows
   that encoder can't encode it, the request fails instead of sending the earlier bytes. (#95)
 
 ### Added
+- `DI.resolveOrThrow(_:)` and `DIError`: a missing registration or a dependency cycle can be
+  handled instead of stopping the app. `register(_:factory:)` accepts throwing factories, so a
+  factory can resolve its dependencies with `resolveOrThrow`. (#90)
+- `DI.init()` is public, for containers of your own, for example in tests that run in parallel.
+  The generic services and view models take a `container:` (default `DI.shared`). (#88)
+- `GenericNetworkService`, `GenericListService` and `GenericMutationService` accept any
+  `NetworkClient` with a `baseURL:`, and `GenericMutationService` also accepts a
+  `URLSessionNetworkClient`, like the other two. (#88)
+- `session:` on `withAuth`, `withDefaultInterceptors`, `mobile` and `custom`, and `tokenStorage:`
+  on `withDefaultInterceptors`, so they can be tested without the network or the global token
+  storage. (#89)
 - `NetworkError.isNotModified`. (#64)
 - `NetworkResult.value(forHTTPHeaderField:)`, a case-insensitive header lookup. HTTP/2 sends
   header names in lowercase, so `headers["ETag"]` could miss. (#64)
 
 ### Changed
+- `GenericMutationService.execute(_:)` without a registered `URLSessionNetworkClient`, and
+  `GenericMutationViewModel.execute(_:)` without a registered service, stopped the app. They now
+  report `NetworkError.underlying` with the `DIError` message, like the other generic services
+  and view models. Their message for a missing registration changed to the `DIError` wording. (#90)
 - `RequestBuilder.headers` keeps one entry per header name, in the spelling set last. After
   `.header("content-type", ...)` it has a `content-type` entry and no `Content-Type` entry, so
   look headers up case-insensitively. (#93)

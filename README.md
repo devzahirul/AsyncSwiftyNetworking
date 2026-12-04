@@ -379,7 +379,7 @@ struct ProfileView: View {
 - **`@HiltViewModel`** re-renders the view when the view model changes. The view model is cached by type until logout.
 - **`GenericMutationService` / `GenericMutationViewModel`** handle POST, PUT and DELETE. `execute(_:)` returns that call's result.
 - **`AuthState.shared`** publishes login, logout and session-expiry events. Ending a session clears all tokens, including the refresh token, and the cached view models.
-- **Dependency resolution:** factories can resolve their own dependencies, and dependency cycles fail with a clear message.
+- **Dependency resolution:** factories can resolve their own dependencies. `resolveOrThrow(_:)` reports a missing registration or a dependency cycle as a `DIError`; `resolve(_:)` stops the app with the same message.
 
 ```swift
 // Login: don't log the password, and report a wrong password instead of refreshing a token
@@ -402,6 +402,15 @@ final class StubSession: URLSessionProtocol, @unchecked Sendable {
 
 let client = URLSessionNetworkClient(baseURL: URL(string: "https://api.test")!, session: StubSession())
 let user: User = try await client.send(.get("/me"))
+```
+
+The factories (`withAuth`, `withDefaultInterceptors`, `mobile`, `custom`) take a `session:` too. The generic services accept any `NetworkClient` with a base URL, and the services and view models accept a `DI` container of their own, so tests running in parallel don't share `DI.shared`:
+
+```swift
+let container = DI()
+container.registerSingleton(URLSessionNetworkClient.self, instance: client)
+container.register(GenericNetworkService<User>.self) { GenericNetworkService(.get("/me"), container: container) }
+let viewModel = GenericNetworkViewModel<User>(container: container)
 ```
 
 ## Upgrading from 1.x
