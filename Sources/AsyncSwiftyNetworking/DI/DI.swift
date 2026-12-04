@@ -95,7 +95,7 @@ public final class DI: @unchecked Sendable {
         do {
             return try resolveOrThrow(type)
         } catch {
-            fatalError(String(describing: error))
+            fatalError(String(describing: error)) // coverage:ignore: stops the app after a setup mistake; tested through resolveOrThrow
         }
     }
 
@@ -111,7 +111,7 @@ public final class DI: @unchecked Sendable {
             // mistake, handled below. Checked by identity, not by the name in the error (#98).
             return nil
         } catch {
-            fatalError(String(describing: error))
+            fatalError(String(describing: error)) // coverage:ignore: stops the app after a setup mistake; tested through resolveOrThrow
         }
     }
 
@@ -138,7 +138,7 @@ public final class DI: @unchecked Sendable {
         let instance = try withCycleCheck(frame) { try factory() }
         guard let typed = instance as? T else {
             // Unreachable: `register` stores each factory under its own type.
-            throw DIError.notRegistered(type: name(of: type))
+            throw DIError.notRegistered(type: name(of: type)) // coverage:ignore: unreachable, see above
         }
         return typed
     }
@@ -177,7 +177,7 @@ public final class DI: @unchecked Sendable {
                 factory()
             }
         } catch {
-            fatalError(String(describing: error))
+            fatalError(String(describing: error)) // coverage:ignore: stops the app after a setup mistake; tested through resolveOrThrow
         }
 
         lock.lock()

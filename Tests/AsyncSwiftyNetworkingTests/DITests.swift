@@ -1,6 +1,11 @@
 import XCTest
 @testable import AsyncSwiftyNetworking
 
+/// A type using `@Inject`, as an app's screen would.
+private struct InjectedScreen {
+    @Inject var service: MockService
+}
+
 /// Tests for the DI Container
 final class DITests: XCTestCase {
 
@@ -122,6 +127,33 @@ final class DITests: XCTestCase {
 
         // Then - New instance after clear
         XCTAssertFalse(vm1 === vm2)
+    }
+
+    // MARK: - Configure and @Inject (#92)
+
+    func testConfigureConfiguresTheSharedContainer() {
+        DI.configure { container in
+            XCTAssertTrue(container === DI.shared)
+            container.registerSingleton(MockService.self, instance: MockServiceImpl())
+        }
+
+        XCTAssertNotNil(DI.shared.tryResolve(MockService.self))
+    }
+
+    func testInjectResolvesOnFirstUseAndKeepsTheInstance() {
+        var created = 0
+        DI.shared.register(MockService.self) {
+            created += 1
+            return MockServiceImpl()
+        }
+        var screen = InjectedScreen()
+        XCTAssertEqual(created, 0, "nothing is resolved until the property is used")
+
+        let first = screen.service
+        let second = screen.service
+
+        XCTAssertEqual(created, 1)
+        XCTAssertTrue(first === second)
     }
 }
 

@@ -176,21 +176,8 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         baseUrl: String,
         pagination: PaginationParams
     ) async throws -> PaginatedResponse<T> {
-        var request = try buildRequest(for: endpoint, baseUrl: baseUrl)
-
-        // Append pagination query items
-        guard let url = request.url,
-              var urlComponents = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            throw NetworkError.invalidURL
-        }
-
-        Self.setQueryItems((urlComponents.queryItems ?? []) + pagination.queryItems, on: &urlComponents)
-
-        guard let paginatedURL = urlComponents.url else {
-            throw NetworkError.invalidURL
-        }
-
-        request.url = paginatedURL
+        // The pagination items go last, after the endpoint's own query items.
+        let request = try buildRequest(for: endpoint, baseUrl: baseUrl, extraQueryItems: pagination.queryItems)
         let result: NetworkResult<PaginatedResponse<T>> = try await performWithRetry(request)
         return result.data
     }
@@ -207,7 +194,9 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
 
     // MARK: - Private Helpers
 
-    func buildRequest(for endpoint: Endpoint, baseUrl: String) throws -> URLRequest {
+    /// Builds the request for `endpoint` at `baseUrl`. `extraQueryItems` are added after the
+    /// endpoint's own query items (for example, pagination).
+    func buildRequest(for endpoint: Endpoint, baseUrl: String, extraQueryItems: [URLQueryItem] = []) throws -> URLRequest {
         if let builder = endpoint as? RequestBuilder, let reason = builder.bodyEncodingError {
             throw NetworkError.underlying("Couldn't encode the request body: \(reason)")
         }
@@ -232,7 +221,7 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         urlComponents.percentEncodedPath = Self.joinPaths(urlComponents.percentEncodedPath, endpointPath)
         // Keep the base URL's own query (for example an API key), then the endpoint's items.
         Self.setQueryItems(
-            (urlComponents.queryItems ?? []) + pathQueryItems + (endpoint.queryItems ?? []),
+            (urlComponents.queryItems ?? []) + pathQueryItems + (endpoint.queryItems ?? []) + extraQueryItems,
             on: &urlComponents
         )
 

@@ -1,0 +1,17 @@
+# Files left out of the coverage gate (#92), relative to Sources/AsyncSwiftyNetworking/.
+# Every entry needs a reason. Remove an entry as soon as its reason no longer holds.
+#
+# Single lines are excluded in the source instead, with a `coverage:ignore` comment that
+# says why (for example, a `fatalError` that only runs after a setup mistake).
+
+# Deprecated in full, removed in 3.0 (#6). Every type in these files is deprecated.
+Auth/AuthEndpoint.swift            # deprecated app-specific auth code, removed in 3.0 (#6)
+Auth/AuthModels.swift              # deprecated app-specific auth code, removed in 3.0 (#6)
+Auth/AuthService.swift             # deprecated app-specific auth code, removed in 3.0 (#6)
+Core/UserProfileStorage.swift      # deprecated app-specific auth code, removed in 3.0 (#6)
+
+# SwiftUI views. Unit tests don't render them, so their `body` never runs. Their choice of
+# loading / error / content state is logic, though, and should move into something testable
+# instead of staying excluded.
+DI/AuthView.swift                  # SwiftUI view bodies; not rendered by unit tests
+DI/NetworkDataView.swift           # SwiftUI view bodies; not rendered by unit tests
