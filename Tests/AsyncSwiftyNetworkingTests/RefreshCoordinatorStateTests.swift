@@ -113,8 +113,15 @@ struct RefreshCoordinatorStateTests {
         return false
     }
 
+    /// A coordinator, its storage and its refresh handler.
+    private struct Fixture {
+        let coordinator: RefreshCoordinator
+        let storage: ScriptedStorage
+        let handler: ScriptedHandler
+    }
+
     /// A coordinator holding refreshed tokens it couldn't save: "new" replaced "old".
-    private func coordinatorWithUnsavedTokens() async -> (RefreshCoordinator, ScriptedStorage, ScriptedHandler) {
+    private func coordinatorWithUnsavedTokens() async -> Fixture {
         let coordinator = RefreshCoordinator()
         let storage = ScriptedStorage(token: "old")
         storage.failSaves(true)
@@ -126,14 +133,16 @@ struct RefreshCoordinatorStateTests {
         #expect(isRetry(resolution))
         #expect(coordinator.accessToken(in: storage) == "new", "unsaved tokens are used meanwhile")
         #expect(storage.currentToken == "old")
-        return (coordinator, storage, handler)
+        return Fixture(coordinator: coordinator, storage: storage, handler: handler)
     }
 
     // MARK: - Unsaved tokens
 
     @Test("Unsaved refreshed tokens are dropped when a new login replaces the stored ones")
     func unsavedTokensDroppedOnNewLogin() async {
-        let (coordinator, storage, _) = await coordinatorWithUnsavedTokens()
+        let fixture = await coordinatorWithUnsavedTokens()
+        let coordinator = fixture.coordinator
+        let storage = fixture.storage
 
         storage.replace(with: "second-login")
 
@@ -145,7 +154,9 @@ struct RefreshCoordinatorStateTests {
 
     @Test("Unsaved tokens are dropped after a logout that cleared the storage directly")
     func unsavedTokensDroppedOnLogout() async {
-        let (coordinator, storage, _) = await coordinatorWithUnsavedTokens()
+        let fixture = await coordinatorWithUnsavedTokens()
+        let coordinator = fixture.coordinator
+        let storage = fixture.storage
 
         storage.clear()
 
@@ -154,7 +165,9 @@ struct RefreshCoordinatorStateTests {
 
     @Test("A session that ends while the token is read leaves the stored token in use")
     func sessionEndsDuringRead() async {
-        let (coordinator, storage, _) = await coordinatorWithUnsavedTokens()
+        let fixture = await coordinatorWithUnsavedTokens()
+        let coordinator = fixture.coordinator
+        let storage = fixture.storage
 
         // The coordinator reads the storage between its two locked checks; end the session
         // exactly then, as a logout on another thread could.
@@ -166,7 +179,10 @@ struct RefreshCoordinatorStateTests {
 
     @Test("A 401 on a request sent with unsaved tokens refreshes again")
     func unauthorizedWithUnsavedTokensRefreshes() async {
-        let (coordinator, storage, handler) = await coordinatorWithUnsavedTokens()
+        let fixture = await coordinatorWithUnsavedTokens()
+        let coordinator = fixture.coordinator
+        let storage = fixture.storage
+        let handler = fixture.handler
 
         let resolution = await coordinator.resolveUnauthorized(
             sentToken: .known("new"), session: coordinator.session, storage: storage, handler: handler
@@ -179,7 +195,10 @@ struct RefreshCoordinatorStateTests {
 
     @Test("A 401 on a request sent with the token the unsaved ones replaced just retries")
     func unauthorizedWithReplacedTokenRetries() async {
-        let (coordinator, storage, handler) = await coordinatorWithUnsavedTokens()
+        let fixture = await coordinatorWithUnsavedTokens()
+        let coordinator = fixture.coordinator
+        let storage = fixture.storage
+        let handler = fixture.handler
 
         let resolution = await coordinator.resolveUnauthorized(
             sentToken: .known("old"), session: coordinator.session, storage: storage, handler: handler
