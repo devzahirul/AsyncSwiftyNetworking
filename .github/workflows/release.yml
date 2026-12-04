@@ -19,9 +19,11 @@ name: Release
 # Swift Package Manager resolves versions from tags, so the tag itself is what
 # users depend on; the GitHub release adds the notes.
 #
-# Pull requests, and pushes to main, that change the release or CI workflow run
-# everything as a dry run, without creating a release. (GitHub doesn't apply path filters to
-# tag pushes, so a version tag always runs the real release.)
+# Pull requests, and pushes to main, that change the release or CI workflow run the release
+# checks as a dry run, without creating a release and without running CI again: the CI
+# workflow already runs on that commit, and running it twice doubled the macOS jobs (#73).
+# (GitHub doesn't apply path filters to tag pushes, so a version tag always runs the real
+# release, with the full CI on the commit being released.)
 
 on:
   workflow_dispatch:
@@ -55,11 +57,19 @@ permissions:
 jobs:
   ci:
     name: CI
+    # Only for a real release: a pushed version tag or a manual run. A dry run relies on the CI
+    # workflow's own run on the same commit. actionlint, which CI runs on every pull request,
+    # checks that this call to ci.yml is valid.
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     uses: ./.github/workflows/ci.yml
 
   release:
     name: Publish release
     needs: ci
+    # A real release needs CI to have passed. A dry run skips CI and checks the release steps only.
+    if: >-
+      ${{ !cancelled() && (needs.ci.result == 'success' ||
+      (needs.ci.result == 'skipped' && github.event_name != 'workflow_dispatch' && github.ref_type != 'tag')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -176,6 +186,6 @@ jobs:
         run: |
           {
             echo "### Release dry run"
-            echo "CI passed and the release checks ran with tag \`$TAG\`."
+            echo "The release checks ran with tag \`$TAG\`. CI runs separately on this commit."
             echo "Pushing a version tag on main, or running this workflow from main, creates the GitHub release."
           } >> "$GITHUB_STEP_SUMMARY"
