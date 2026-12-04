@@ -13,11 +13,22 @@ All notable changes to this project are documented here. The format follows
 - A `304 Not Modified` reply to `ifNoneMatch(_:)` was shown to users as "Something went wrong".
   It's now recognisable with `NetworkError.isNotModified`, and its `userMessage` says the content
   hasn't changed. (#64)
+- A header set in a different spelling from one already there, such as
+  `.header("content-type", "application/xml")` on a builder whose default is `Content-Type`,
+  was sent or dropped at random: about half the requests sent the default. `RequestBuilder` now
+  treats header names case-insensitively and the last value set wins, as with `URLRequest`. An
+  `Endpoint` whose own `headers` hold two spellings of one name now sends the same one every
+  time: the spelling that sorts last. (#93)
 
 ### Added
 - `NetworkError.isNotModified`. (#64)
 - `NetworkResult.value(forHTTPHeaderField:)`, a case-insensitive header lookup. HTTP/2 sends
   header names in lowercase, so `headers["ETag"]` could miss. (#64)
+
+### Changed
+- `RequestBuilder.headers` keeps one entry per header name, in the spelling set last. After
+  `.header("content-type", ...)` it has a `content-type` entry and no `Content-Type` entry, so
+  look headers up case-insensitively. (#93)
 
 ### Deprecated
 - `NetworkError.noData`, `NetworkError.retryExhausted` and `RefreshTokenError.maxRetriesExceeded`,

@@ -86,16 +86,17 @@ public struct RequestBuilder: Endpoint, Sendable {
     // Every method returns a modified copy, so values set earlier in a chain
     // (including logging settings) are always kept.
 
-    /// Adds a header to the request
+    /// Adds a header to the request, replacing any value set for that name before.
+    ///
+    /// Header names are case-insensitive, so `header("content-type", ...)` replaces the default
+    /// `Content-Type` too, and the builder keeps the spelling given last.
     /// - Parameters:
     ///   - key: The header name
     ///   - value: The header value
     /// - Returns: A new builder with the header added
     public func header(_ key: String, _ value: String) -> RequestBuilder {
         var copy = self
-        var newHeaders = headers ?? [:]
-        newHeaders[key] = value
-        copy.headers = newHeaders
+        copy.setHeader(key, value)
         return copy
     }
 
@@ -104,11 +105,11 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the headers added
     public func headers(_ headers: [String: String]) -> RequestBuilder {
         var copy = self
-        var newHeaders = self.headers ?? [:]
-        for (key, value) in headers {
-            newHeaders[key] = value
+        // Sorted, so that if `headers` has two spellings of one name, the result is the same
+        // every time (a Dictionary has no stable order).
+        for (key, value) in headers.sorted(by: { $0.key < $1.key }) {
+            copy.setHeader(key, value)
         }
-        copy.headers = newHeaders
         return copy
     }
 
@@ -253,6 +254,23 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the header added
     public func acceptLanguage(_ language: String) -> RequestBuilder {
         header("Accept-Language", language)
+    }
+}
+
+// MARK: - Helpers
+
+extension RequestBuilder {
+
+    /// Sets a header, removing any other spelling of its name first (#93). `URLRequest` treats
+    /// names case-insensitively, so two spellings would compete, and which one was sent
+    /// depended on dictionary order.
+    private mutating func setHeader(_ key: String, _ value: String) {
+        var newHeaders = headers ?? [:]
+        for existing in Array(newHeaders.keys) where existing.caseInsensitiveCompare(key) == .orderedSame {
+            newHeaders[existing] = nil
+        }
+        newHeaders[key] = value
+        headers = newHeaders
     }
 }
 
