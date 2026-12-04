@@ -93,11 +93,29 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Build
-        run: swift build --build-tests
+      - name: Test with coverage
+        run: swift test --enable-code-coverage
 
-      - name: Test
-        run: swift test
+      # The coverage gate (#92). It runs here only: the library has no platform-specific code
+      # (no `#if os(...)`), so macOS compiles every line iOS does. If that changes, measure the
+      # iOS job too.
+      - name: Coverage gate
+        run: |
+          BIN=$(swift build --show-bin-path)
+          xcrun llvm-cov export -format=lcov \
+            -instr-profile "$BIN/codecov/default.profdata" \
+            "$BIN/AsyncSwiftyNetworkingPackageTests.xctest/Contents/MacOS/AsyncSwiftyNetworkingPackageTests" \
+            -ignore-filename-regex '(Tests|\.build)/' > coverage.lcov
+          python3 .github/scripts/coverage_gate.py coverage.lcov
+
+      - name: Upload the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: coverage.lcov
+          if-no-files-found: ignore
+          retention-days: 14
 
   thread-sanitizer:
     name: Tests with Thread Sanitizer (macOS)
