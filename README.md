@@ -404,7 +404,7 @@ let client = URLSessionNetworkClient(baseURL: URL(string: "https://api.test")!, 
 let user: User = try await client.send(.get("/me"))
 ```
 
-The generic services accept any `NetworkClient` with a base URL, and the services and view models accept a `DI` container of their own, so tests running in parallel don't share `DI.shared`:
+The factories (`withAuth`, `withDefaultInterceptors`, `mobile`, `custom`) take a `session:` too. The generic services accept any `NetworkClient` with a base URL, and the services and view models accept a `DI` container of their own, so tests running in parallel don't share `DI.shared`:
 
 ```swift
 let container = DI()

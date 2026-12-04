@@ -172,10 +172,13 @@ final class ConvenienceFactoryTests: XCTestCase {
     }
 
     func testDefaultInterceptorsFactoryReportsAuthButNoLogging() {
-        let client = URLSessionNetworkClient.withDefaultInterceptors()
+        // An explicit storage, so this test never reads the global TokenStorageContainer.shared,
+        // which TokenStorageTests replaces (#89).
+        let storage = MockTokenStorage()
+        let client = URLSessionNetworkClient.withDefaultInterceptors(tokenStorage: storage)
         XCTAssertTrue(client.hasAuthInterceptor)
         XCTAssertFalse(client.hasLoggingInterceptor, "logging is off unless asked for")
-        XCTAssertTrue(URLSessionNetworkClient.withDefaultInterceptors(enableLogging: true).hasLoggingInterceptor)
+        XCTAssertTrue(URLSessionNetworkClient.withDefaultInterceptors(enableLogging: true, tokenStorage: storage).hasLoggingInterceptor)
     }
 }
 

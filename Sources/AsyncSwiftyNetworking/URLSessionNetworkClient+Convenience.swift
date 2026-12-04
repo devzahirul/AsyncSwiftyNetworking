@@ -30,14 +30,22 @@ public extension URLSessionNetworkClient {
     // MARK: - Quick Setup Factory Methods
 
     /// Convenience initializer with common interceptors.
-    /// - Parameter enableLogging: Whether to enable request/response logging. Default is `false`;
-    ///   turn it on for debug builds only.
+    /// - Parameters:
+    ///   - enableLogging: Whether to enable request/response logging. Default is `false`; turn
+    ///     it on for debug builds only.
+    ///   - configuration: Timeouts, caching and retries.
+    ///   - tokenStorage: Where the access token comes from. Default is
+    ///     `TokenStorageContainer.shared`.
+    ///   - session: The session that sends requests. Default is `URLSession.shared`; pass a
+    ///     test double in tests.
     /// - Returns: A configured URLSessionNetworkClient instance.
     public static func withDefaultInterceptors(
         enableLogging: Bool = false,
-        configuration: NetworkConfiguration = .default
+        configuration: NetworkConfiguration = .default,
+        tokenStorage: TokenStorage = TokenStorageContainer.shared,
+        session: any URLSessionProtocol = URLSession.shared
     ) -> URLSessionNetworkClient {
-        var requestInterceptors: [RequestInterceptor] = [AuthInterceptor()]
+        var requestInterceptors: [RequestInterceptor] = [AuthInterceptor(storage: tokenStorage)]
         var responseInterceptors: [ResponseInterceptor] = []
 
         if enableLogging {
@@ -47,6 +55,7 @@ public extension URLSessionNetworkClient {
         }
 
         return URLSessionNetworkClient(
+            session: session,
             configuration: configuration,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors
@@ -88,12 +97,14 @@ public extension URLSessionNetworkClient {
     ///   - tokenStorage: Storage for managing auth tokens
     ///   - refreshHandler: Handler for refreshing expired tokens
     ///   - logging: Whether to enable logging
+    ///   - session: The session that sends requests. Default is `URLSession.shared`.
     /// - Returns: A configured URLSessionNetworkClient
     static func withAuth(
         baseURL: String,
         tokenStorage: TokenStorage,
         refreshHandler: TokenRefreshHandler,
-        logging: Bool = false
+        logging: Bool = false,
+        session: any URLSessionProtocol = URLSession.shared
     ) -> URLSessionNetworkClient {
         // Send the token only to the API's own host, never to third parties this client calls.
         let apiHosts = URLComponents(string: baseURL)?.host.map { Set([$0.lowercased()]) }
@@ -114,6 +125,7 @@ public extension URLSessionNetworkClient {
         }
 
         return URLSessionNetworkClient(
+            session: session,
             configuration: .default,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,
@@ -122,10 +134,13 @@ public extension URLSessionNetworkClient {
     }
 
     /// Creates a client optimized for mobile networks with retry support
-    /// - Parameter baseURL: The base URL for all requests
+    /// - Parameters:
+    ///   - baseURL: The base URL for all requests
+    ///   - session: The session that sends requests. Default is `URLSession.shared`.
     /// - Returns: A configured URLSessionNetworkClient with mobile optimizations
-    static func mobile(baseURL: String) -> URLSessionNetworkClient {
+    static func mobile(baseURL: String, session: any URLSessionProtocol = URLSession.shared) -> URLSessionNetworkClient {
         return URLSessionNetworkClient(
+            session: session,
             configuration: .mobile,
             requestInterceptors: [],
             responseInterceptors: [],
@@ -139,14 +154,17 @@ public extension URLSessionNetworkClient {
     ///   - requestInterceptors: Custom request interceptors
     ///   - responseInterceptors: Custom response interceptors
     ///   - configuration: Network configuration (default: .default)
+    ///   - session: The session that sends requests. Default is `URLSession.shared`.
     /// - Returns: A configured URLSessionNetworkClient
     static func custom(
         baseURL: String,
         requestInterceptors: [RequestInterceptor],
         responseInterceptors: [ResponseInterceptor] = [],
-        configuration: NetworkConfiguration = .default
+        configuration: NetworkConfiguration = .default,
+        session: any URLSessionProtocol = URLSession.shared
     ) -> URLSessionNetworkClient {
         return URLSessionNetworkClient(
+            session: session,
             configuration: configuration,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,

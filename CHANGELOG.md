@@ -32,6 +32,9 @@ All notable changes to this project are documented here. The format follows
 - `GenericNetworkService`, `GenericListService` and `GenericMutationService` accept any
   `NetworkClient` with a `baseURL:`, and `GenericMutationService` also accepts a
   `URLSessionNetworkClient`, like the other two. (#88)
+- `session:` on `withAuth`, `withDefaultInterceptors`, `mobile` and `custom`, and `tokenStorage:`
+  on `withDefaultInterceptors`, so they can be tested without the network or the global token
+  storage. (#89)
 - `NetworkError.isNotModified`. (#64)
 - `NetworkResult.value(forHTTPHeaderField:)`, a case-insensitive header lookup. HTTP/2 sends
   header names in lowercase, so `headers["ETag"]` could miss. (#64)
