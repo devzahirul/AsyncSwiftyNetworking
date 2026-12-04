@@ -148,20 +148,25 @@ struct NetworkErrorTests {
         #expect(NetworkError.noConnection.isRetryable == true)
     }
 
-    @Test("5xx server errors are retryable")
+    @Test("Server errors the client retries are retryable")
     func test5xxServerErrorsAreRetryable() {
         #expect(NetworkError.serverError(statusCode: 500).isRetryable == true)
         #expect(NetworkError.serverError(statusCode: 502).isRetryable == true)
         #expect(NetworkError.serverError(statusCode: 503).isRetryable == true)
-        #expect(NetworkError.serverError(statusCode: 599).isRetryable == true)
+        #expect(NetworkError.serverError(statusCode: 504).isRetryable == true)
+        // Not every 5xx: retrying can't fix 501 Not Implemented (#94).
+        #expect(NetworkError.serverError(statusCode: 501).isRetryable == false)
+        #expect(NetworkError.serverError(statusCode: 599).isRetryable == false)
     }
 
-    @Test("4xx server errors are not retryable")
+    @Test("4xx server errors are not retryable, except 408 and 429")
     func test4xxServerErrorsAreNotRetryable() {
         #expect(NetworkError.serverError(statusCode: 400).isRetryable == false)
         #expect(NetworkError.serverError(statusCode: 401).isRetryable == false)
         #expect(NetworkError.serverError(statusCode: 404).isRetryable == false)
-        #expect(NetworkError.serverError(statusCode: 429).isRetryable == false)
+        // The client retries these two, so they're retryable (#94).
+        #expect(NetworkError.serverError(statusCode: 408).isRetryable == true)
+        #expect(NetworkError.serverError(statusCode: 429).isRetryable == true)
     }
 
     @Test("Other errors are not retryable")

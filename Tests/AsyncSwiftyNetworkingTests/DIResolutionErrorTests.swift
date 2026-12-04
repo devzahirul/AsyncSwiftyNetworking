@@ -86,8 +86,8 @@ struct DIResolutionErrorTests {
         let container = DI()
         container.register(ModuleA.Profile.self) { ModuleA.Profile() }
 
-        // Types are keyed by name (#98), so ModuleB.Profile finds ModuleA.Profile's factory;
-        // the result isn't a ModuleB.Profile, so it's reported as not registered.
+        // Registrations are keyed by type, not name (#98), so ModuleB.Profile isn't registered;
+        // the error names it without its scope.
         #expect(throws: DIError.notRegistered(type: "Profile")) {
             try container.resolveOrThrow(ModuleB.Profile.self)
         }

@@ -263,8 +263,8 @@ struct NetworkErrorCoverageTests {
         Expected(.noConnection, "No internet connection. Please check your network settings.", false),
         Expected(.cancelled, "The request was cancelled.", false),
         Expected(.sslError, "A secure connection could not be established. Please contact support.", false),
-        Expected(.rateLimited(retryAfter: 30), "Too many requests. Please wait 30 seconds.", false),
-        Expected(.rateLimited(retryAfter: nil), "Too many requests. Please wait a moment before trying again.", false),
+        Expected(.rateLimited(retryAfter: 30), "Too many requests. Please wait 30 seconds.", true),
+        Expected(.rateLimited(retryAfter: nil), "Too many requests. Please wait a moment before trying again.", true),
         Expected(.unauthorized, "Your session has expired. Please sign in again.", true),
         Expected(.notFound, "The requested item could not be found.", true)
     ]
@@ -288,11 +288,11 @@ struct NetworkErrorCoverageTests {
         #expect(!error.description.isEmpty)
     }
 
-    @Test("localizedDescription doesn't start with the type name", arguments: cases.indices)
+    @Test("localizedDescription is user-readable, without the type-name prefix", arguments: cases.indices)
     func localizedDescriptions(_ index: Int) {
-        // An empty server message is currently returned as an empty description (issue #94),
-        // so emptiness isn't checked here.
-        #expect(!Self.cases[index].error.localizedDescription.hasPrefix("NetworkError."))
+        let error = Self.cases[index].error
+        #expect(!error.localizedDescription.isEmpty, "an empty server message counts as none (#94)")
+        #expect(!error.localizedDescription.hasPrefix("NetworkError."))
     }
 
     @Test("Specific descriptions")
