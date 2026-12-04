@@ -9,8 +9,10 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Storage
 
-    private var factories: [String: () throws -> Any] = [:]
-    private var singletons: [String: Any] = [:]
+    // Keyed by the type itself, not its name: two types can share a name, such as `Profile`
+    // in two modules (#98).
+    private var factories: [ObjectIdentifier: () throws -> Any] = [:]
+    private var singletons: [ObjectIdentifier: Any] = [:]
     private var viewModels: [String: AnyObject] = [:]
     private let lock = NSLock()
 
@@ -69,14 +71,14 @@ public final class DI: @unchecked Sendable {
     public func register<T>(_ type: T.Type, factory: @escaping () throws -> T) {
         lock.lock()
         defer { lock.unlock() }
-        factories[key(for: type)] = factory
+        factories[ObjectIdentifier(type)] = factory
     }
 
     /// Register a singleton instance
     public func registerSingleton<T>(_ type: T.Type, instance: T) {
         lock.lock()
         defer { lock.unlock() }
-        singletons[key(for: type)] = instance
+        singletons[ObjectIdentifier(type)] = instance
     }
 
     // MARK: - Resolution
@@ -104,7 +106,9 @@ public final class DI: @unchecked Sendable {
     public func tryResolve<T>(_ type: T.Type) -> T? {
         do {
             return try resolveOrThrow(type)
-        } catch DIError.notRegistered(let name) where name == key(for: type) {
+        } catch DIError.notRegistered where !isRegistered(type) {
+            // `T` itself isn't registered. A missing dependency of a registered `T` is a setup
+            // mistake, handled below. Checked by identity, not by the name in the error (#98).
             return nil
         } catch {
             fatalError(String(describing: error))
@@ -117,26 +121,33 @@ public final class DI: @unchecked Sendable {
     ///   isn't registered; `DIError.circularDependency` if resolving it needs itself; or any
     ///   error a factory throws.
     public func resolveOrThrow<T>(_ type: T.Type) throws -> T {
-        let key = key(for: type)
+        let id = ObjectIdentifier(type)
 
         lock.lock()
-        let singleton = singletons[key]
-        let factory = factories[key]
+        let singleton = singletons[id]
+        let factory = factories[id]
         lock.unlock()
 
         if let instance = singleton as? T {
             return instance
         }
         guard let factory else {
-            throw DIError.notRegistered(type: key)
+            throw DIError.notRegistered(type: name(of: type))
         }
-        let instance = try withCycleCheck(key) { try factory() }
+        let frame = ResolutionFrame(id: AnyHashable(id), name: name(of: type))
+        let instance = try withCycleCheck(frame) { try factory() }
         guard let typed = instance as? T else {
-            // Types are keyed by name, so a different type with the same name (for example
-            // `Profile` in two modules) can be what's registered (#98). `T` itself isn't.
-            throw DIError.notRegistered(type: key)
+            // Unreachable: `register` stores each factory under its own type.
+            throw DIError.notRegistered(type: name(of: type))
         }
         return typed
+    }
+
+    private func isRegistered<T>(_ type: T.Type) -> Bool {
+        let id = ObjectIdentifier(type)
+        lock.lock()
+        defer { lock.unlock() }
+        return singletons[id] != nil || factories[id] != nil
     }
 
     // MARK: - ViewModel Store
@@ -162,7 +173,9 @@ public final class DI: @unchecked Sendable {
         // Create outside the lock so the factory can resolve its dependencies.
         let created: VM
         do {
-            created = try withCycleCheck("viewModel:" + key) { factory() }
+            created = try withCycleCheck(ResolutionFrame(id: AnyHashable("viewModel:" + key), name: "viewModel:" + key)) {
+                factory()
+            }
         } catch {
             fatalError(String(describing: error))
         }
@@ -215,8 +228,15 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Helpers
 
-    private func key<T>(for type: T.Type) -> String {
+    /// The type's name, for messages. Not unique: use `ObjectIdentifier` to tell types apart.
+    private func name<T>(of type: T.Type) -> String {
         String(describing: type)
+    }
+
+    /// Something being resolved: compared by `id`, shown by `name`.
+    private struct ResolutionFrame {
+        let id: AnyHashable
+        let name: String
     }
 
     private static let resolutionStackKey = "AsyncSwiftyNetworking.DI.resolutionStack"
@@ -224,13 +244,14 @@ public final class DI: @unchecked Sendable {
     /// Runs `body` while recording `key` as being resolved on the current thread, and throws
     /// `DIError.circularDependency` if the same key is already being resolved.
     /// Factories are synchronous, so one resolution chain always runs on a single thread.
-    private func withCycleCheck<R>(_ key: String, _ body: () throws -> R) throws -> R {
+    private func withCycleCheck<R>(_ frame: ResolutionFrame, _ body: () throws -> R) throws -> R {
         let threadStorage = Thread.current.threadDictionary
-        let stack = threadStorage[Self.resolutionStackKey] as? [String] ?? []
-        if stack.contains(key) {
-            throw DIError.circularDependency(path: Array(stack.drop { $0 != key }) + [key])
+        let stack = threadStorage[Self.resolutionStackKey] as? [ResolutionFrame] ?? []
+        if stack.contains(where: { $0.id == frame.id }) {
+            let cycle = stack.drop { $0.id != frame.id } + [frame]
+            throw DIError.circularDependency(path: cycle.map(\.name))
         }
-        threadStorage[Self.resolutionStackKey] = stack + [key]
+        threadStorage[Self.resolutionStackKey] = stack + [frame]
         defer { threadStorage[Self.resolutionStackKey] = stack.isEmpty ? nil : stack }
         return try body()
     }

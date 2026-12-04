@@ -22,6 +22,11 @@ All notable changes to this project are documented here. The format follows
 - `encoder(_:)` called after `body(_:)` was ignored, so the body kept the default encoding (for
   example, dates as seconds since 2001). The body is now encoded again with the new encoder. If
   that encoder can't encode it, the request fails instead of sending the earlier bytes. (#95)
+- The DI container keyed registrations by bare type name, so two types with the same name in
+  different modules (such as `Profile`) shared one: registering the second replaced the first,
+  resolving one could find the other's factory, and resolving one from the other's factory
+  was reported as a dependency cycle. Registrations are now keyed by the type itself; messages
+  still show the name. The view-model cache's keys are unchanged. (#98)
 
 ### Added
 - `DI.resolveOrThrow(_:)` and `DIError`: a missing registration or a dependency cycle can be
