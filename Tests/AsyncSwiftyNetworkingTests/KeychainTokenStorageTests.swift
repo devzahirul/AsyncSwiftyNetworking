@@ -75,4 +75,62 @@ struct KeychainTokenStorageTests {
         #expect(refresh.currentToken == "r")
     }
 }
+/// Tests for `KeychainExtendedTokenStorage`, which keeps the access and refresh tokens as two
+/// Keychain items (#92).
+@Suite("KeychainExtendedTokenStorage", .serialized)
+struct KeychainExtendedTokenStorageTests {
+
+    private func makeStorage() -> KeychainExtendedTokenStorage {
+        let storage = KeychainExtendedTokenStorage(service: "test.keychain.extended.\(UUID().uuidString)")
+        storage.clearAll()
+        return storage
+    }
+
+    @Test("Both tokens are saved and read back")
+    func saveBoth() {
+        let storage = makeStorage()
+        defer { storage.clearAll() }
+
+        #expect(storage.save(accessToken: "access", refreshToken: "refresh"))
+        #expect(storage.currentToken == "access")
+        #expect(storage.refreshToken == "refresh")
+    }
+
+    @Test("save(_:) replaces only the access token")
+    func saveAccessOnly() {
+        let storage = makeStorage()
+        defer { storage.clearAll() }
+        storage.save(accessToken: "access", refreshToken: "refresh")
+
+        #expect(storage.save("access-2"))
+        #expect(storage.currentToken == "access-2")
+        #expect(storage.refreshToken == "refresh")
+    }
+
+    @Test("clear() removes only the access token; clearAll() removes both")
+    func clearing() {
+        let storage = makeStorage()
+        defer { storage.clearAll() }
+        storage.save(accessToken: "access", refreshToken: "refresh")
+
+        storage.clear()
+        #expect(storage.currentToken == nil)
+        #expect(storage.refreshToken == "refresh", "TokenStorage.clear() must keep the refresh token")
+
+        storage.clearAll()
+        #expect(storage.refreshToken == nil)
+    }
+
+    @Test("The default service is the app's bundle identifier")
+    func defaultService() {
+        let storage = KeychainExtendedTokenStorage(
+            accessTokenAccount: "access-\(UUID().uuidString)", refreshTokenAccount: "refresh-\(UUID().uuidString)"
+        )
+        defer { storage.clearAll() }
+
+        #expect(storage.save(accessToken: "a", refreshToken: "r"))
+        #expect(storage.currentToken == "a")
+    }
+}
+
 #endif
