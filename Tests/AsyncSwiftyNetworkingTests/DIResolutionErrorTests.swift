@@ -4,6 +4,11 @@ import Foundation
 
 // MARK: - Throwing resolution (#90)
 
+/// Two types with the same name in different scopes, like `Profile` in two modules (#98).
+/// At file scope, so they're nested only one level deep.
+private enum ModuleA { struct Profile {} }
+private enum ModuleB { struct Profile {} }
+
 @Suite("DI resolution errors")
 struct DIResolutionErrorTests {
 
@@ -75,9 +80,6 @@ struct DIResolutionErrorTests {
         #expect(container.resolve(Middle.self).leaf === leaf)
         #expect(container.tryResolve(Middle.self)?.leaf === leaf)
     }
-
-    private enum ModuleA { struct Profile {} }
-    private enum ModuleB { struct Profile {} }
 
     @Test("A different type with the same name doesn't resolve as the requested type")
     func sameNameDifferentType() {
