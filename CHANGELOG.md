@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
   treats header names case-insensitively and the last value set wins, as with `URLRequest`. An
   `Endpoint` whose own `headers` hold two spellings of one name now sends the same one every
   time: the spelling that sorts last. (#93)
+- `encoder(_:)` called after `body(_:)` was ignored, so the body kept the default encoding (for
+  example, dates as seconds since 2001). The body is now encoded again with the new encoder. If
+  that encoder can't encode it, the request fails instead of sending the earlier bytes. (#95)
 
 ### Added
 - `NetworkError.isNotModified`. (#64)

@@ -42,6 +42,10 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// Custom encoder for body encoding
     private var encoder: JSONEncoder
 
+    /// The value `body(_:)` was given, kept so that `encoder(_:)` can re-encode it (#95).
+    /// `nil` when there's no body, or when the body is raw `Data`.
+    private var bodyValue: EncodableBody?
+
     // MARK: - Static Factory Methods
 
     /// Creates a GET request builder
@@ -145,13 +149,8 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the body set
     public func body<T: Encodable>(_ value: T) -> RequestBuilder {
         var copy = self
-        do {
-            copy.body = try encoder.encode(value)
-            copy.bodyEncodingError = nil
-        } catch {
-            copy.body = nil
-            copy.bodyEncodingError = String(describing: error)
-        }
+        copy.bodyValue = EncodableBody(value: value)
+        copy.encodeBody()
         return copy
     }
 
@@ -160,6 +159,7 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the body set
     public func body(_ data: Data) -> RequestBuilder {
         var copy = self
+        copy.bodyValue = nil
         copy.body = data
         copy.bodyEncodingError = nil
         return copy
@@ -174,12 +174,18 @@ public struct RequestBuilder: Endpoint, Sendable {
         return copy
     }
 
-    /// Sets a custom JSON encoder for body encoding
+    /// Sets a custom JSON encoder for body encoding.
+    ///
+    /// It applies whether it's set before or after `body(_:)`: a body already set from a value
+    /// is encoded again with it. A raw `Data` body is sent as it is.
     /// - Parameter encoder: The encoder to use
     /// - Returns: A new builder with the encoder set
     public func encoder(_ encoder: JSONEncoder) -> RequestBuilder {
         var copy = self
         copy.encoder = encoder
+        if copy.bodyValue != nil {
+            copy.encodeBody()
+        }
         return copy
     }
 
@@ -272,6 +278,29 @@ extension RequestBuilder {
         newHeaders[key] = value
         headers = newHeaders
     }
+
+    /// Encodes `bodyValue` with the current encoder. If it can't be encoded, the body is
+    /// cleared and the error kept, so the client refuses to send the request.
+    private mutating func encodeBody() {
+        guard let bodyValue else { return }
+        do {
+            body = try encoder.encode(bodyValue.value)
+            bodyEncodingError = nil
+        } catch {
+            body = nil
+            bodyEncodingError = String(describing: error)
+        }
+    }
+}
+
+/// The value given to `body(_:)`, kept for re-encoding when the encoder changes.
+///
+/// `@unchecked Sendable` because `Encodable` values needn't be `Sendable`. It's only read
+/// synchronously by `body(_:)` and `encoder(_:)`, which is when the value was already being
+/// read before #95. A value type is a private copy; a class instance must not be mutated
+/// while a builder that holds it is being configured, as was already the case for `body(_:)`.
+private struct EncodableBody: @unchecked Sendable {
+    let value: any Encodable
 }
 
 // MARK: - Shorthand
