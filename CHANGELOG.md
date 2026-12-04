@@ -45,6 +45,17 @@ All notable changes to this project are documented here. The format follows
   header names in lowercase, so `headers["ETag"]` could miss. (#64)
 
 ### Changed
+- `NetworkError`'s classification now agrees with the client's own retries (#94):
+  - `isRetryable` is true exactly for what the client retries: timeouts, no connection, rate
+    limiting, and the statuses 408, 429, 500, 502, 503 and 504. It was true for every 5xx
+    (including 501 and 505, which a retry can't fix) and false for 408 and `.rateLimited`;
+    it disagreed with the client in 100 of 512 cases checked. `RetryPolicy` now uses it, so
+    the two can't drift apart.
+  - `recoveryAction` is `.retry` exactly when `isRetryable` is true, so "Try Again" is no
+    longer offered for 501, 505 and similar statuses.
+  - `isClientError` includes `.rateLimited` (a 429), as it already did for `.serverError(429)`.
+  - An empty server message counts as no message in `description` and `localizedDescription`,
+    which were empty strings.
 - `GenericMutationService.execute(_:)` without a registered `URLSessionNetworkClient`, and
   `GenericMutationViewModel.execute(_:)` without a registered service, stopped the app. They now
   report `NetworkError.underlying` with the `DIError` message, like the other generic services

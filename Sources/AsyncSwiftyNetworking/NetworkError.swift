@@ -81,7 +81,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         case .decodingError(let detail):
             return "NetworkError.decodingError: Failed to decode response - \(detail)"
         case .serverError(let statusCode, let message, _):
-            if let message = message {
+            if let message, !message.isEmpty {
                 return "NetworkError.serverError(\(statusCode)): \(message)"
             }
             return "NetworkError.serverError(\(statusCode)): Server returned an error"
@@ -121,7 +121,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         case .decodingError(let description):
             return "Failed to decode the response: \(description)"
         case .serverError(let statusCode, let message, _):
-            if let message = message {
+            if let message, !message.isEmpty {
                 return message
             }
             return "Server returned an error with status code: \(statusCode)"
@@ -172,22 +172,25 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         }
     }
 
-    /// Checks if this error is retryable.
+    /// Whether trying again later can succeed: exactly the errors the client retries itself
+    /// (`RetryPolicy`). A timeout, no connection, rate limiting, and the statuses 408, 429, 500,
+    /// 502, 503 and 504. Other 5xx statuses, such as 501 Not Implemented, won't change on a retry.
     public var isRetryable: Bool {
         switch self {
-        case .timeout, .noConnection, .retryExhausted:
+        case .timeout, .noConnection, .rateLimited, .retryExhausted:
             return true
         case .serverError(let statusCode, _, _):
-            return (500...599).contains(statusCode)
+            return RetryPolicy.retryableStatusCodes.contains(statusCode)
         default:
             return false
         }
     }
 
-    /// Checks if this is a client error (4xx).
+    /// Checks if this is a client error (4xx), including `.unauthorized` (401), `.notFound` (404)
+    /// and `.rateLimited` (429).
     public var isClientError: Bool {
         switch self {
-        case .unauthorized, .notFound:
+        case .unauthorized, .notFound, .rateLimited:
             return true
         case .serverError(let statusCode, _, _):
             return (400...499).contains(statusCode)
@@ -276,23 +279,17 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
 
     // MARK: - Recovery Actions
 
-    /// Suggested recovery action for this error
+    /// Suggested recovery action for this error. `.retry` exactly when `isRetryable` is true.
     public var recoveryAction: RecoveryAction {
+        if isRetryable {
+            return .retry
+        }
         switch self {
-        case .noConnection, .timeout, .retryExhausted:
-            return .retry
-        case .serverError(let statusCode, _, _):
-            if (500...599).contains(statusCode) {
-                return .retry
-            }
-            return .none
-        case .rateLimited:
-            return .retry
         case .unauthorized:
             return .reauthenticate
         case .decodingError, .sslError:
             return .contactSupport
-        case .invalidURL, .noData, .underlying, .unknown, .cancelled, .notFound:
+        default:
             return .none
         }
     }

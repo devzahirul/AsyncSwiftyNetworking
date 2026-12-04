@@ -113,14 +113,8 @@ public enum RetryPolicy: Sendable, Equatable {
         }
 
         if let networkError = error as? NetworkError {
-            switch networkError {
-            case .serverError(let statusCode, _, _):
-                return Self.retryableStatusCodes.contains(statusCode)
-            case .timeout, .noConnection, .rateLimited:
-                return true
-            default:
-                return false
-            }
+            // One definition, so what the UI offers to retry and what the client retries agree (#94).
+            return networkError.isRetryable
         }
 
         return false
