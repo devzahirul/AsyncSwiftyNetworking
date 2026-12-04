@@ -42,6 +42,10 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// Custom encoder for body encoding
     private var encoder: JSONEncoder
 
+    /// The value `body(_:)` was given, kept so that `encoder(_:)` can re-encode it (#95).
+    /// `nil` when there's no body, or when the body is raw `Data`.
+    private var bodyValue: EncodableBody?
+
     // MARK: - Static Factory Methods
 
     /// Creates a GET request builder
@@ -86,16 +90,17 @@ public struct RequestBuilder: Endpoint, Sendable {
     // Every method returns a modified copy, so values set earlier in a chain
     // (including logging settings) are always kept.
 
-    /// Adds a header to the request
+    /// Adds a header to the request, replacing any value set for that name before.
+    ///
+    /// Header names are case-insensitive, so `header("content-type", ...)` replaces the default
+    /// `Content-Type` too, and the builder keeps the spelling given last.
     /// - Parameters:
     ///   - key: The header name
     ///   - value: The header value
     /// - Returns: A new builder with the header added
     public func header(_ key: String, _ value: String) -> RequestBuilder {
         var copy = self
-        var newHeaders = headers ?? [:]
-        newHeaders[key] = value
-        copy.headers = newHeaders
+        copy.setHeader(key, value)
         return copy
     }
 
@@ -104,11 +109,11 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the headers added
     public func headers(_ headers: [String: String]) -> RequestBuilder {
         var copy = self
-        var newHeaders = self.headers ?? [:]
-        for (key, value) in headers {
-            newHeaders[key] = value
+        // Sorted, so that if `headers` has two spellings of one name, the result is the same
+        // every time (a Dictionary has no stable order).
+        for (key, value) in headers.sorted(by: { $0.key < $1.key }) {
+            copy.setHeader(key, value)
         }
-        copy.headers = newHeaders
         return copy
     }
 
@@ -144,13 +149,8 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the body set
     public func body<T: Encodable>(_ value: T) -> RequestBuilder {
         var copy = self
-        do {
-            copy.body = try encoder.encode(value)
-            copy.bodyEncodingError = nil
-        } catch {
-            copy.body = nil
-            copy.bodyEncodingError = String(describing: error)
-        }
+        copy.bodyValue = EncodableBody(value: value)
+        copy.encodeBody()
         return copy
     }
 
@@ -159,6 +159,7 @@ public struct RequestBuilder: Endpoint, Sendable {
     /// - Returns: A new builder with the body set
     public func body(_ data: Data) -> RequestBuilder {
         var copy = self
+        copy.bodyValue = nil
         copy.body = data
         copy.bodyEncodingError = nil
         return copy
@@ -173,12 +174,18 @@ public struct RequestBuilder: Endpoint, Sendable {
         return copy
     }
 
-    /// Sets a custom JSON encoder for body encoding
+    /// Sets a custom JSON encoder for body encoding.
+    ///
+    /// It applies whether it's set before or after `body(_:)`: a body already set from a value
+    /// is encoded again with it. A raw `Data` body is sent as it is.
     /// - Parameter encoder: The encoder to use
     /// - Returns: A new builder with the encoder set
     public func encoder(_ encoder: JSONEncoder) -> RequestBuilder {
         var copy = self
         copy.encoder = encoder
+        if copy.bodyValue != nil {
+            copy.encodeBody()
+        }
         return copy
     }
 
@@ -254,6 +261,46 @@ public struct RequestBuilder: Endpoint, Sendable {
     public func acceptLanguage(_ language: String) -> RequestBuilder {
         header("Accept-Language", language)
     }
+}
+
+// MARK: - Helpers
+
+extension RequestBuilder {
+
+    /// Sets a header, removing any other spelling of its name first (#93). `URLRequest` treats
+    /// names case-insensitively, so two spellings would compete, and which one was sent
+    /// depended on dictionary order.
+    private mutating func setHeader(_ key: String, _ value: String) {
+        var newHeaders = headers ?? [:]
+        for existing in Array(newHeaders.keys) where existing.caseInsensitiveCompare(key) == .orderedSame {
+            newHeaders[existing] = nil
+        }
+        newHeaders[key] = value
+        headers = newHeaders
+    }
+
+    /// Encodes `bodyValue` with the current encoder. If it can't be encoded, the body is
+    /// cleared and the error kept, so the client refuses to send the request.
+    private mutating func encodeBody() {
+        guard let bodyValue else { return }
+        do {
+            body = try encoder.encode(bodyValue.value)
+            bodyEncodingError = nil
+        } catch {
+            body = nil
+            bodyEncodingError = String(describing: error)
+        }
+    }
+}
+
+/// The value given to `body(_:)`, kept for re-encoding when the encoder changes.
+///
+/// `@unchecked Sendable` because `Encodable` values needn't be `Sendable`. It's only read
+/// synchronously by `body(_:)` and `encoder(_:)`, which is when the value was already being
+/// read before #95. A value type is a private copy; a class instance must not be mutated
+/// while a builder that holds it is being configured, as was already the case for `body(_:)`.
+private struct EncodableBody: @unchecked Sendable {
+    let value: any Encodable
 }
 
 // MARK: - Shorthand

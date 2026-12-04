@@ -246,7 +246,10 @@ public final class URLSessionNetworkClient: NetworkClient, @unchecked Sendable {
         request.timeoutInterval = endpoint.timeoutInterval ?? configuration.timeoutInterval
         request.cachePolicy = configuration.cachePolicy
 
-        endpoint.headers?.forEach { key, value in
+        // Applied in sorted order: `setValue` treats names case-insensitively, so if an
+        // endpoint's headers have two spellings of one name, the one that sorts last is sent,
+        // the same every time instead of depending on dictionary order (#93).
+        for (key, value) in (endpoint.headers ?? [:]).sorted(by: { $0.key < $1.key }) {
             request.setValue(value, forHTTPHeaderField: key)
         }
 
