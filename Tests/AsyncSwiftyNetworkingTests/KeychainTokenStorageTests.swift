@@ -75,6 +75,56 @@ struct KeychainTokenStorageTests {
         #expect(refresh.currentToken == "r")
     }
 }
+/// Keychain failures a test can't cause for real, simulated through `copyMatching` (#103).
+@Suite("KeychainTokenStorage read failures", .serialized)
+struct KeychainReadFailureTests {
+
+    private func makeStorage(accessGroup: String? = nil) -> KeychainTokenStorage {
+        let storage = KeychainTokenStorage(service: "test.keychain.\(UUID().uuidString)", accessGroup: accessGroup)
+        storage.clear()
+        return storage
+    }
+
+    @Test("While the device is locked, the last known token is kept instead of reporting a logout")
+    func lockedDeviceKeepsTheLastToken() {
+        let storage = makeStorage()
+        defer { storage.clear() }
+        #expect(storage.save("abc"))
+
+        storage.copyMatching = { _, _ in errSecInteractionNotAllowed }
+
+        #expect(storage.currentToken == "abc")
+        #expect(storage.lastFailureStatus == errSecInteractionNotAllowed)
+        storage.clear()
+        #expect(storage.currentToken == nil, "a cleared session never comes back through the fallback")
+    }
+
+    @Test("An item that isn't UTF-8 text reads as no token")
+    func nonTextItem() {
+        let storage = makeStorage()
+        storage.copyMatching = { _, result in
+            result?.pointee = Data([0xFF, 0xFE, 0xFD]) as CFData
+            return errSecSuccess
+        }
+
+        #expect(storage.currentToken == nil)
+        #expect(storage.lastFailureStatus == nil)
+    }
+
+    @Test("The access group is part of every Keychain query")
+    func accessGroupInQuery() {
+        let storage = makeStorage(accessGroup: "TEAMID.com.example.shared")
+        let seen = LockedBox<String>()
+        storage.copyMatching = { query, _ in
+            seen.set((query as NSDictionary)[kSecAttrAccessGroup as String] as? String ?? "none")
+            return errSecItemNotFound
+        }
+
+        #expect(storage.currentToken == nil)
+        #expect(seen.value == "TEAMID.com.example.shared")
+    }
+}
+
 /// Tests for `KeychainExtendedTokenStorage`, which keeps the access and refresh tokens as two
 /// Keychain items (#92).
 @Suite("KeychainExtendedTokenStorage", .serialized)

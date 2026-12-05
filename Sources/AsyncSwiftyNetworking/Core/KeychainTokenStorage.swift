@@ -27,6 +27,10 @@ public final class KeychainTokenStorage: TokenStorage, @unchecked Sendable {
     /// The status of the most recent Keychain call that failed, if any. Guarded by `queue`.
     private var storedFailureStatus: OSStatus?
 
+    /// Reads a Keychain item: `SecItemCopyMatching`. Tests replace it to simulate failures a test
+    /// can't cause for real, such as `errSecInteractionNotAllowed` while the device is locked.
+    var copyMatching: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemCopyMatching
+
     /// Creates a new KeychainTokenStorage instance.
     /// - Parameters:
     ///   - service: The service name for the keychain item. Defaults to bundle identifier.
@@ -116,7 +120,7 @@ public final class KeychainTokenStorage: TokenStorage, @unchecked Sendable {
         query[kSecMatchLimit as String] = kSecMatchLimitOne
 
         var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = copyMatching(query as CFDictionary, &result)
 
         switch status {
         case errSecSuccess:
