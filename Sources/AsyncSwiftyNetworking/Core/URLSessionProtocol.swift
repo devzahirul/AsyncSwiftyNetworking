@@ -47,24 +47,22 @@ extension URLSessionProtocol {
 }
 
 /// Holds the task behind one subscription so cancelling the subscription can cancel it.
+///
+/// `Future` runs its closure as soon as it's created, inside `Deferred` when a subscriber
+/// arrives, so the task is always stored before the subscription can be cancelled.
 private final class RunningTask: @unchecked Sendable {
     private let lock = NSLock()
     private var task: Task<Void, Never>?
-    private var isCancelled = false
 
     func set(_ task: Task<Void, Never>) {
         lock.lock()
         defer { lock.unlock() }
-        if isCancelled {
-            task.cancel()
-        }
         self.task = task
     }
 
     func cancel() {
         lock.lock()
         defer { lock.unlock() }
-        isCancelled = true
         task?.cancel()
     }
 }

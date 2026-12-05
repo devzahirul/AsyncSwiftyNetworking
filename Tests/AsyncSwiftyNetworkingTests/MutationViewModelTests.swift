@@ -64,4 +64,84 @@ final class MutationViewModelTests: XCTestCase {
         XCTAssertNotNil(vm.response)
         XCTAssertTrue(vm.isSuccess)
     }
+
+    // MARK: - Cancellation, the default container and the login view model (#103)
+
+    /// Fails every request with `error`.
+    private final class FailingSession: URLSessionProtocol, @unchecked Sendable {
+        let error: Error
+        init(error: Error) { self.error = error }
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) { throw error }
+    }
+
+    private func viewModel(failingWith error: Error) -> GenericMutationViewModel<Credentials, TestUserResponse> {
+        let client = URLSessionNetworkClient(session: FailingSession(error: error), baseURL: "https://api.test.com")
+        return GenericMutationViewModel(service: GenericMutationService(.post, "/login", client: client))
+    }
+
+    func testCancelledRequestIsNotAnError() async {
+        // URLSession reports a cancelled task as URLError(.cancelled): NetworkError.cancelled.
+        let vm = viewModel(failingWith: URLError(.cancelled))
+
+        let result = await vm.execute(Credentials(password: "x"))
+
+        XCTAssertNil(result)
+        XCTAssertNil(vm.error)
+        XCTAssertFalse(vm.isLoading)
+    }
+
+    func testCancellationErrorIsNotAnError() async {
+        let vm = viewModel(failingWith: CancellationError())
+
+        let result = await vm.execute(Credentials(password: "x"))
+
+        XCTAssertNil(result)
+        XCTAssertNil(vm.error)
+    }
+
+    func testDefaultInitResolvesFromTheSharedContainer() async {
+        DI.shared.reset()
+        defer { DI.shared.reset() }
+        let vm = GenericMutationViewModel<Credentials, TestUserResponse>()
+
+        let result = await vm.execute(Credentials(password: "x"))
+
+        let expected = NetworkError.underlying(
+            DIError.notRegistered(type: "GenericMutationService<Credentials, TestUserResponse>").description
+        )
+        XCTAssertEqual(vm.error, expected)
+        XCTAssertEqual(result, .failure(expected))
+    }
+
+    private final class SignIn: LoginMutationViewModel<Credentials, TestUserResponse> {
+        override func extractToken(from response: TestUserResponse) -> String? { "token-\(response.id)" }
+    }
+
+    func testLoginViewModelSavesTheTokenItExtracts() async {
+        DI.shared.reset()
+        defer { DI.shared.reset() }
+        let storage = MockTokenStorage()
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        let client = URLSessionNetworkClient(session: ScriptedSession(statuses: [200]), baseURL: "https://api.test.com")
+
+        _ = await SignIn(service: GenericMutationService(.post, "/login", client: client)).execute(Credentials(password: "x"))
+
+        XCTAssertEqual(storage.savedTokens, ["token-1"])
+    }
+
+    func testLoginViewModelWithoutATokenSavesNothing() async {
+        DI.shared.reset()
+        defer { DI.shared.reset() }
+        let storage = MockTokenStorage()
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        let client = URLSessionNetworkClient(session: ScriptedSession(statuses: [200, 422]), baseURL: "https://api.test.com")
+        let vm = LoginMutationViewModel<Credentials, TestUserResponse>(service: GenericMutationService(.post, "/login", client: client))
+
+        _ = await vm.execute(Credentials(password: "x"))
+        let failure = await vm.execute(Credentials(password: "wrong"))
+
+        XCTAssertTrue(storage.savedTokens.isEmpty, "the base class extracts no token")
+        guard case .failure? = failure else { return XCTFail("expected the 422 to be reported") }
+        XCTAssertNotNil(vm.error)
+    }
 }

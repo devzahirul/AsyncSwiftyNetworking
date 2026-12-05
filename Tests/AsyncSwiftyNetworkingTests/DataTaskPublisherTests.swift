@@ -42,6 +42,27 @@ final class DataTaskPublisherTests: XCTestCase {
         wait(for: [expectation], timeout: timeout + 1)
     }
 
+    func testPublishesTheResponse() {
+        let session = MockURLSession()
+        session.mockSuccess(TestUserResponse(id: 1, name: "Test", email: nil))
+        // The sink runs on the task's thread while waitUntil polls on another: lock both.
+        let received = LockedBox<Data>()
+        let finished = LockedBox<Bool>()
+
+        let subscription = session.dataTaskPublisher(for: request).sink(
+            receiveCompletion: { completion in
+                if case .finished = completion { finished.set(true) }
+            },
+            receiveValue: { received.set($0.data) }
+        )
+        defer { subscription.cancel() }
+        waitUntil { finished.value == true }
+
+        XCTAssertEqual(finished.value, true)
+        let user = received.value.flatMap { try? JSONDecoder().decode(TestUserResponse.self, from: $0) }
+        XCTAssertEqual(user?.id, 1)
+    }
+
     func testRequestStartsOnlyWhenSubscribed() {
         let session = SlowSession()
         let publisher = session.dataTaskPublisher(for: request)

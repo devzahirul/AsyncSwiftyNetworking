@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import AsyncSwiftyNetworking
 
 /// Regression tests for issues #14 and #55: ending a session, for any reason, must not leave the
@@ -126,5 +127,93 @@ final class AuthStateSessionTests: XCTestCase {
         XCTAssertTrue(outcome.isUnauthorized, "the previous session's request must not be retried with the new token")
         XCTAssertEqual(storage.currentToken, "token-b")
         XCTAssertTrue(AuthState.shared.isLoggedIn)
+    }
+
+    // MARK: - Events, plain storage and the login view model (#103)
+
+    func testAuthEventsAnnounceEachChange() {
+        defer { resetSharedState() }
+        _ = makeSession()
+        var events: [AuthEvent] = []
+        let subscription = AuthState.shared.authEvents.sink { events.append($0) }
+        defer { subscription.cancel() }
+
+        AuthState.shared.onLoginSuccess(token: "t", user: "Ada")
+        AuthState.shared.logout()
+        AuthState.shared.onSessionExpired()
+
+        XCTAssertEqual(events, [.loggedIn, .loggedOut, .sessionExpired])
+    }
+
+    func testLogoutWithPlainStorageClearsTheToken() {
+        defer { resetSharedState() }
+        resetSharedState()
+        let storage = MockTokenStorage()
+        storage.mockToken = "access"
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+
+        AuthState.shared.logout()
+
+        XCTAssertNil(storage.currentToken)
+        XCTAssertEqual(storage.clearCallCount, 1)
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
+    }
+
+    @MainActor
+    private final class ProfileScreen: AuthAwareViewModel {}
+
+    func testAuthAwareViewModelsSeeTheSharedState() {
+        defer { resetSharedState() }
+        _ = makeSession()
+        let screen = ProfileScreen()
+
+        XCTAssertTrue(screen.authState === AuthState.shared)
+        XCTAssertTrue(screen.isLoggedIn)
+        AuthState.shared.logout()
+        XCTAssertFalse(screen.isLoggedIn)
+    }
+
+    private struct Credentials: Encodable {
+        let password: String
+    }
+
+    private final class SignInScreen: AuthLoginViewModel<Credentials, TestUserResponse> {
+        override func extractToken(from response: TestUserResponse) -> String? { "token-\(response.id)" }
+        override func extractUser(from response: TestUserResponse) -> (any Sendable)? { response.name }
+    }
+
+    private func loginService() -> GenericMutationService<Credentials, TestUserResponse> {
+        let session = MockURLSession()
+        session.mockSuccess(TestUserResponse(id: 7, name: "Ada", email: nil))
+        let client = URLSessionNetworkClient(baseURL: URL(string: "https://api.test.com")!, session: session)
+        return GenericMutationService(.post, "/login", requiresAuthentication: false, client: client)
+    }
+
+    func testLoginViewModelSignsInWithTheTokenItExtracts() async {
+        defer { resetSharedState() }
+        resetSharedState()
+        let storage = MockTokenStorage()
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+
+        _ = await SignInScreen(service: loginService()).execute(Credentials(password: "secret"))
+
+        XCTAssertEqual(storage.currentToken, "token-7")
+        XCTAssertTrue(AuthState.shared.isLoggedIn)
+        XCTAssertEqual(AuthState.shared.currentUser as? String, "Ada")
+    }
+
+    func testLoginViewModelWithoutATokenDoesNotSignIn() async {
+        defer { resetSharedState() }
+        resetSharedState()
+        let storage = MockTokenStorage()
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        let screen = AuthLoginViewModel<Credentials, TestUserResponse>(service: loginService())
+
+        _ = await screen.execute(Credentials(password: "secret"))
+
+        XCTAssertTrue(screen.isSuccess)
+        XCTAssertNil(storage.currentToken, "the base class extracts no token")
+        XCTAssertNil(screen.extractUser(from: TestUserResponse(id: 1, name: "x", email: nil)))
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
     }
 }
