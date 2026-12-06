@@ -433,23 +433,15 @@ See the [changelog](CHANGELOG.md) for every change.
 
 ## Contributing and releases
 
-Every push and pull request runs CI on GitHub's macOS runners:
-- SwiftPM build and tests, plus a second run with Thread Sanitizer;
-- the full suite on the iOS Simulator, inside a small host app so Keychain tests can run;
-- builds for tvOS, watchOS and visionOS, and of the example app;
-- SwiftLint in strict mode, and actionlint for the workflows.
-
-To release:
-1. Move the **Unreleased** entries in [CHANGELOG.md](CHANGELOG.md) to a section for the new version, and merge that to `main`.
-2. Tag the commit on `main` with a semantic version (no `v` prefix) and push the tag:
-   ```bash
-   git tag 2.1.0
-   git push origin 2.1.0
-   ```
-   No local clone (on a phone, say)? Open **Actions → Release → Run workflow** on GitHub, choose `main`, and enter the version. The workflow creates the tag itself.
-3. The release workflow runs the full CI suite on that commit. If it passes, the workflow publishes the GitHub release, using that version's changelog section as the release notes.
-
-Tags like `2.1.0-beta.1` become pre-releases. Versions that aren't a semantic version, that point at a commit outside `main`, or (for a manual run) whose tag already exists, fail without publishing.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the release steps. In short:
+- Every pull request runs CI: SwiftPM tests on macOS (also under Thread Sanitizer), the full
+  suite on the iOS Simulator, builds for every platform and the example app, SwiftLint in strict
+  mode, and actionlint.
+- CI requires 100% line coverage of in-scope code. Out-of-scope code is listed, each with a
+  reason, in `.github/coverage/exclusions.txt`.
+- A release is a semantic-version tag on `main` (no `v` prefix), or a run of **Actions → Release**.
+  The release workflow runs the full CI on that commit and publishes the release with that
+  version's [CHANGELOG](CHANGELOG.md) section as its notes.
 
 ## License
 
