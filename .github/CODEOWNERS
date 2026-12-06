@@ -1,0 +1,16 @@
+# Code owners are asked to review pull requests that touch these paths (#67).
+# The last matching pattern wins.
+
+# Everything else
+*                                   @devzahirul
+
+# Credentials, tokens and what gets logged: security-sensitive.
+/Sources/**/Core/*Token*            @devzahirul
+/Sources/**/Core/*Auth*             @devzahirul
+/Sources/**/Core/*Logging*          @devzahirul
+/Sources/**/Core/*Redactor*         @devzahirul
+/Sources/**/Core/SensitiveNames.swift @devzahirul
+/Sources/**/Core/Keychain*          @devzahirul
+
+# CI, releases and the coverage gate.
+/.github/                           @devzahirul

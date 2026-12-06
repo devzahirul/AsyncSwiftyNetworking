@@ -1,0 +1,90 @@
+# Contributing
+
+Thanks for helping. This page covers building and testing locally, what CI checks, and how
+releases work.
+
+## Before you start
+
+- **Bugs and features:** open an issue first, using the bug or feature form, so we can agree on
+  the approach before you write code.
+- **Security problems:** don't open a public issue. Use GitHub's private vulnerability reporting
+  (**Security → Report a vulnerability**).
+
+## Building and testing
+
+Requirements: Xcode 16 or later (Swift 5.9+ tools). The package supports iOS 15, macOS 12,
+tvOS 15, watchOS 8 and visionOS 1.
+
+```bash
+swift build --build-tests
+swift test
+```
+
+The test suite uses Swift Testing and XCTest. Some suites need the Keychain or SwiftUI and only
+run on Apple platforms.
+
+### Coverage
+
+CI requires **100% line coverage** of in-scope code. To check locally:
+
+```bash
+swift test --enable-code-coverage
+BIN=$(swift build --show-bin-path)
+xcrun llvm-cov export -format=lcov \
+  -instr-profile "$BIN/codecov/default.profdata" \
+  "$BIN/AsyncSwiftyNetworkingPackageTests.xctest/Contents/MacOS/AsyncSwiftyNetworkingPackageTests" \
+  -ignore-filename-regex '(Tests|\.build)/' > coverage.lcov
+python3 .github/scripts/coverage_gate.py coverage.lcov
+```
+
+The gate lists every in-scope line no test runs. Add a test for it. If a line truly can't run in
+a test (for example a `fatalError` after a setup mistake), mark it with
+`// coverage:ignore: <reason>`. Files left out entirely are listed, each with a reason, in
+`.github/coverage/exclusions.txt`. Every exclusion needs a reason that reviewers can check.
+
+### SwiftLint
+
+CI runs SwiftLint 0.65.1 in strict mode, so every warning fails the build:
+
+```bash
+swiftlint lint --strict
+```
+
+## Pull requests
+
+- Link the issue the PR fixes.
+- For a bug fix, add a test that fails without the fix and passes with it.
+- Add a line to `CHANGELOG.md` under **Unreleased** for anything users will notice: **Fixed**,
+  **Added**, **Changed** or **Deprecated**.
+- Keep public API changes source-compatible within a major version. Add, don't change; deprecate
+  before removing.
+- One logical change per commit makes review easier.
+
+## What CI runs
+
+CI runs on pull requests and on pushes to `main`. A push to another branch runs nothing; use
+**Actions → CI → Run workflow** to test a branch without a pull request.
+
+| Job | Where |
+|---|---|
+| SwiftPM build and tests, and the coverage gate | macOS |
+| Tests with Thread Sanitizer | macOS |
+| Builds for iOS, tvOS, watchOS and visionOS | macOS, one job |
+| Tests on the iOS Simulator, in a host app so Keychain tests run | macOS |
+| The example app | macOS |
+| SwiftLint (official image) and actionlint | Linux |
+
+A pull request that only changes documentation skips the Swift jobs. The **CI passed** check
+summarises the rest, and it's the one that must be green before a merge.
+
+## Releases
+
+1. Move the **Unreleased** entries in `CHANGELOG.md` to a section for the new version, and merge
+   that to `main`.
+2. Tag the commit on `main` with a semantic version (no `v` prefix) and push the tag, or run
+   **Actions → Release → Run workflow** on `main` with the version.
+3. The release workflow runs the full CI on that commit. If it passes, it publishes the GitHub
+   release, with that version's CHANGELOG section as the notes.
+
+Tags like `2.1.0-beta.1` become pre-releases. A pull request that changes a workflow runs the
+release checks as a dry run, without publishing.
