@@ -77,14 +77,22 @@ CI runs on pull requests and on pushes to `main`. A push to another branch runs 
 A pull request that only changes documentation skips the Swift jobs. The **CI passed** check
 summarises the rest, and it's the one that must be green before a merge.
 
+GitHub's macOS runners are sometimes short of capacity. A job that fails with "The job was not
+acquired by Runner" never started: open the run and choose **Re-run failed jobs**. Nothing needs
+fixing in the code.
+
+The workflows pin every action to a full commit SHA, with the version in a comment. Dependabot
+proposes updates weekly; review them like any other change.
+
 ## Releases
 
 1. Move the **Unreleased** entries in `CHANGELOG.md` to a section for the new version, and merge
    that to `main`.
 2. Tag the commit on `main` with a semantic version (no `v` prefix) and push the tag, or run
    **Actions → Release → Run workflow** on `main` with the version.
-3. The release workflow runs the full CI on that commit. If it passes, it publishes the GitHub
-   release, with that version's CHANGELOG section as the notes.
+3. The release workflow publishes the GitHub release, with that version's CHANGELOG section as
+   the notes, once CI has passed on that commit. If CI already passed on it (from the push to
+   `main` or a manual run), that result is reused; otherwise the release runs the full CI first.
 
 Tags like `2.1.0-beta.1` become pre-releases. A pull request that changes a workflow runs the
 release checks as a dry run, without publishing.

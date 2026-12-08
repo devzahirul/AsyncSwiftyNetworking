@@ -8,7 +8,8 @@ name: Release
 #   Run workflow, on main, with the version. The workflow creates the tag on
 #   main's current commit.
 #
-# 1. The full CI suite (ci.yml) runs on the commit being released.
+# 1. The full CI suite (ci.yml) runs on the commit being released, unless CI already passed on
+#    that exact commit (from a push to main or a manual run), which is reused instead.
 # 2. If it passes, the version is checked (semantic version, commit on main,
 #    and for a manual run, a tag that doesn't exist yet) and a GitHub release
 #    is created. Its notes are the tag's section of
@@ -55,27 +56,61 @@ permissions:
   contents: read
 
 jobs:
+  check-ci:
+    # Has CI already passed on exactly this commit? Then a release doesn't run it again (#65):
+    # re-running the macOS jobs only repeated a result, and stalled when runners were scarce.
+    # Only runs from a push to main or a manual run count; a pull request's run tests a merge
+    # commit, not this one. This runs on dry runs too, so the query is exercised by every pull
+    # request that changes a workflow, but only a real release acts on it.
+    name: Find a passing CI run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.find.outputs.passed }}
+    steps:
+      - name: Look for a successful CI run on this commit
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | first | .html_url // empty' || true)
+          if [ -n "$run" ]; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "CI already passed on $GITHUB_SHA: $run" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "No successful CI run on $GITHUB_SHA from a push or a manual run: a release runs CI." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   ci:
     name: CI
-    # Only for a real release: a pushed version tag or a manual run. A dry run relies on the CI
-    # workflow's own run on the same commit. actionlint, which CI runs on every pull request,
-    # checks that this call to ci.yml is valid.
-    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    needs: check-ci
+    # Only for a real release (a pushed version tag or a manual run) whose commit hasn't passed
+    # CI yet. A dry run relies on the CI workflow's own run on the same commit. actionlint, which
+    # CI runs on every pull request, checks that this call to ci.yml is valid.
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') &&
+      needs.check-ci.outputs.passed != 'true' }}
     uses: ./.github/workflows/ci.yml
 
   release:
     name: Publish release
-    needs: ci
-    # A real release needs CI to have passed. A dry run skips CI and checks the release steps only.
+    needs: [check-ci, ci]
+    # A real release needs CI to have passed: in this run, or in an earlier run on the same
+    # commit. A dry run skips CI and checks the release steps only.
     if: >-
       ${{ !cancelled() && (needs.ci.result == 'success' ||
+      (needs.ci.result == 'skipped' && needs.check-ci.outputs.passed == 'true') ||
       (needs.ci.result == 'skipped' && github.event_name != 'workflow_dispatch' && github.ref_type != 'tag')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
 
