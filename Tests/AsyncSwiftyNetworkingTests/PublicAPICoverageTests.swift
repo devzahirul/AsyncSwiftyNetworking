@@ -160,7 +160,7 @@ struct PublicAPICoverageTests {
         let client = URLSessionNetworkClient(baseURL: baseURL, session: session)
 
         let _: TestUserResponse = try await client.request(
-            RequestBuilder.post("/search").header("Accept-Language", "bn-BD").formURLEncoded().body(Data("q=swift".utf8))
+            RequestBuilder.post("/search").acceptLanguage("bn-BD").formURLEncoded().body(Data("q=swift".utf8))
         )
 
         let sent = try #require(session.capturedRequests.first)

@@ -161,19 +161,6 @@ jobs:
           fi
           exit "$status"
 
-      # TEMPORARY, for #71's validation; reverted before merging.
-      - name: Compare past releases (temporary validation)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          git fetch --tags --quiet origin
-          for pair in "1.0.4 2.0.0" "2.0.0 2.1.0" "2.1.0 origin/main"; do
-            set -- $pair
-            git checkout --quiet --detach "$2"
-            echo "=== $1 -> $2"
-            swift package diagnose-api-breaking-changes "$1" 2>&1 | grep -E "breaking change|API breakage|error:" || echo "(no report)"
-          done | tee -a "$GITHUB_STEP_SUMMARY"
-
   thread-sanitizer:
     name: Tests with Thread Sanitizer (macOS)
     needs: changes

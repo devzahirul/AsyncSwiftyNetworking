@@ -254,6 +254,13 @@ public struct RequestBuilder: Endpoint, Sendable {
     public func ifNoneMatch(_ etag: String) -> RequestBuilder {
         header("If-None-Match", etag)
     }
+
+    /// Sets Accept-Language header
+    /// - Parameter language: The language string (e.g., "en-US")
+    /// - Returns: A new builder with the header added
+    public func acceptLanguage(_ language: String) -> RequestBuilder {
+        header("Accept-Language", language)
+    }
 }
 
 // MARK: - Helpers
