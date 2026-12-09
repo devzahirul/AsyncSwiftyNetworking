@@ -118,5 +118,12 @@ proposes updates weekly; review them like any other change.
    the notes, once CI has passed on that commit. If CI already passed on it (from the push to
    `main` or a manual run), that result is reused; otherwise the release runs the full CI first.
 
+The release also checks that the version number matches the API changes since the previous
+release: a new major version if anything public was removed or changed incompatibly, at least a
+new minor version if anything was added. The CHANGELOG must have a dated section for the version,
+an empty **Unreleased** section, and compare links updated for the new version. The release
+notes end with a one-line API summary. A pull request that changes a workflow runs these checks
+as a dry run, reporting what the next release would need.
+
 Tags like `2.1.0-beta.1` become pre-releases. A pull request that changes a workflow runs the
 release checks as a dry run, without publishing.

@@ -9,7 +9,10 @@ name: Release
 #   main's current commit.
 #
 # 1. The full CI suite (ci.yml) runs on the commit being released, unless CI already passed on
-#    that exact commit (from a push to main or a manual run), which is reused instead.
+#    that exact commit (from a push to main or a manual run), which is reused instead. The
+#    version must match the API changes since the previous release: a new major version for
+#    anything broken, at least a new minor version for anything added (#75). CHANGELOG.md must
+#    have a dated section for it, an empty Unreleased section and updated compare links.
 # 2. If it passes, the version is checked (semantic version, commit on main,
 #    and for a manual run, a tag that doesn't exist yet) and a GitHub release
 #    is created. Its notes are the tag's section of
@@ -96,13 +99,96 @@ jobs:
       needs.check-ci.outputs.passed != 'true' }}
     uses: ./.github/workflows/ci.yml
 
+  version-check:
+    # Is the version number right for the API changes since the last release (#75)? Anything
+    # broken needs a new major version, anything added at least a new minor version. A real
+    # release is held to it. A dry run checks a hypothetical patch release after the latest
+    # release and only reports, so every pull request that changes a workflow exercises it.
+    name: Check the version against the API
+    runs-on: macos-15
+    timeout-minutes: 30
+    outputs:
+      previous: ${{ steps.versions.outputs.previous }}
+      breaks: ${{ steps.gate.outputs.breaks }}
+      added: ${{ steps.gate.outputs.added }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Work out the versions
+        id: versions
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            enforce=true
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+            enforce=true
+          else
+            latest=$(git tag | python3 .github/scripts/previous_release.py 999999.0.0)
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            version="$major.$minor.$((patch + 1))"
+            enforce=false
+          fi
+          previous=$(git tag | python3 .github/scripts/previous_release.py "$version" || true)
+          echo "Checking $version against ${previous:-no earlier release} (enforced: $enforce)."
+          {
+            echo "version=$version"
+            echo "previous=$previous"
+            echo "enforce=$enforce"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Compare the API with the previous release
+        id: gate
+        if: steps.versions.outputs.previous != ''
+        env:
+          VERSION: ${{ steps.versions.outputs.version }}
+          PREVIOUS: ${{ steps.versions.outputs.previous }}
+          ENFORCE: ${{ steps.versions.outputs.enforce }}
+        run: |
+          # Public symbols of each version, from their symbol graphs: what was added.
+          symbol_dir() {
+            (cd "$1" && swift package dump-symbol-graph --minimum-access-level public 2>&1) \
+              | tee "$RUNNER_TEMP/symbolgraph.log" | sed -n 's/^Files written to //p' | tail -1
+          }
+          git worktree add --detach "$RUNNER_TEMP/previous" "$PREVIOUS"
+          new_dir=$(symbol_dir "$GITHUB_WORKSPACE")
+          old_dir=$(symbol_dir "$RUNNER_TEMP/previous")
+          if [ -z "$new_dir" ] || [ -z "$old_dir" ]; then
+            cat "$RUNNER_TEMP/symbolgraph.log"
+            echo "::error::Couldn't list the public API: dump-symbol-graph wrote no files."
+            exit 1
+          fi
+          python3 .github/scripts/public_symbols.py "$new_dir" > "$RUNNER_TEMP/new-symbols.txt"
+          python3 .github/scripts/public_symbols.py "$old_dir" > "$RUNNER_TEMP/old-symbols.txt"
+
+          # What broke. The tool exits 1 when it finds breaks, so check that it reported.
+          swift package diagnose-api-breaking-changes "$PREVIOUS" > "$RUNNER_TEMP/breaks.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/breaks.txt"
+          if ! grep -qE "breaking changes? detected" "$RUNNER_TEMP/breaks.txt"; then
+            echo "::error::The API comparison with $PREVIOUS didn't finish; see the log above."
+            exit 1
+          fi
+
+          flags=()
+          if [ "$ENFORCE" = "true" ]; then
+            flags+=(--enforce)
+          fi
+          python3 .github/scripts/release_gate.py --version "$VERSION" --previous "$PREVIOUS" \
+            --breaks "$RUNNER_TEMP/breaks.txt" \
+            --old-symbols "$RUNNER_TEMP/old-symbols.txt" --new-symbols "$RUNNER_TEMP/new-symbols.txt" \
+            --summary "$GITHUB_STEP_SUMMARY" --outputs "$GITHUB_OUTPUT" "${flags[@]}"
+
   release:
     name: Publish release
-    needs: [check-ci, ci]
-    # A real release needs CI to have passed: in this run, or in an earlier run on the same
-    # commit. A dry run skips CI and checks the release steps only.
+    needs: [check-ci, ci, version-check]
+    # A real release needs CI to have passed (in this run, or in an earlier run on the same
+    # commit) and the version check to agree. A dry run skips CI and checks the release steps.
     if: >-
-      ${{ !cancelled() && (needs.ci.result == 'success' ||
+      ${{ !cancelled() && needs.version-check.result == 'success' && (needs.ci.result == 'success' ||
       (needs.ci.result == 'skipped' && needs.check-ci.outputs.passed == 'true') ||
       (needs.ci.result == 'skipped' && github.event_name != 'workflow_dispatch' && github.ref_type != 'tag')) }}
     runs-on: ubuntu-latest
@@ -163,11 +249,21 @@ jobs:
             echo "prerelease=$prerelease"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check CHANGELOG.md
+        if: steps.tag.outputs.publish != '' && needs.version-check.outputs.previous != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PREVIOUS: ${{ needs.version-check.outputs.previous }}
+        run: python3 .github/scripts/changelog_check.py "$TAG" "$PREVIOUS"
+
       - name: Extract release notes from CHANGELOG.md
         id: notes
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+          PREVIOUS: ${{ needs.version-check.outputs.previous }}
+          BREAKS: ${{ needs.version-check.outputs.breaks }}
+          ADDED: ${{ needs.version-check.outputs.added }}
         run: |
           notes="$RUNNER_TEMP/release-notes.md"
           # Everything between "## [TAG]" and the next "## [" heading.
@@ -178,6 +274,10 @@ jobs:
           ' CHANGELOG.md > "$notes"
 
           if [ -s "$notes" ]; then
+            if [ -n "$PREVIOUS" ]; then
+              printf '\n---\nPublic API since %s: %s breaking changes, %s new symbols.\n' \
+                "$PREVIOUS" "${BREAKS:-0}" "${ADDED:-0}" >> "$notes"
+            fi
             echo "file=$notes" >> "$GITHUB_OUTPUT"
             echo "Release notes:"
             cat "$notes"
