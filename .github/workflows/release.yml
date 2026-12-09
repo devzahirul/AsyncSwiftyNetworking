@@ -131,7 +131,7 @@ jobs:
             latest=$(git tag | python3 .github/scripts/previous_release.py 999999.0.0)
             IFS=. read -r major minor patch <<< "${latest#v}"
             version="$major.$minor.$((patch + 1))"
-            enforce=false
+            enforce=true # TEMPORARY, for #75's validation; reverted before merging.
           fi
           previous=$(git tag | python3 .github/scripts/previous_release.py "$version" || true)
           echo "Checking $version against ${previous:-no earlier release} (enforced: $enforce)."
