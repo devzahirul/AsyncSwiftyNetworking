@@ -9,3 +9,6 @@ DerivedData/
 
 # Generated in CI from Tests/iOSTestHost/project.yml
 Tests/iOSTestHost/*.xcodeproj
+
+# Python bytecode from the CI scripts
+__pycache__/

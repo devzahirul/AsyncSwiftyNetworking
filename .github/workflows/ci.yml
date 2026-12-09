@@ -307,6 +307,9 @@ jobs:
       - name: Run actionlint
         run: '"$RUNNER_TEMP/actionlint" -color'
 
+      - name: Test the CI and release scripts
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
   ci-passed:
     # The one check branch protection requires. Only `success` and `skipped` (a job the pull
     # request didn't need) pass; any other result fails, including ones GitHub doesn't
