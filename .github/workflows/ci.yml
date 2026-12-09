@@ -116,6 +116,51 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  api-breakage:
+    # Public API breaks fail a pull request unless accepted in .github/api-breakage-allowlist.txt
+    # (#71). That file holds the exact lines the report prints, without the emoji, one per line,
+    # and nothing else: the tool doesn't skip `#` lines, and one makes every entry stop matching.
+    # It runs after the SwiftPM job and takes over its runner, so a run still needs at most five
+    # macOS runners at once. It runs whether or not the tests passed: an API break often comes
+    # with failing tests, and this check says what broke.
+    name: Public API compatibility (macOS)
+    needs: [changes, spm]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.swift == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Compare the public API with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF:refs/remotes/origin/$BASE_REF"
+          status=0
+          swift package diagnose-api-breaking-changes "origin/$BASE_REF" \
+            --breakage-allowlist-path .github/api-breakage-allowlist.txt > "$RUNNER_TEMP/api.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/api.txt"
+          report=$(grep -E "breaking change|API breakage" "$RUNNER_TEMP/api.txt" || true)
+          if [ -z "$report" ]; then
+            report="The comparison stopped before reporting; see the job log."
+          fi
+          {
+            echo "## Public API compared with \`$BASE_REF\`"
+            echo '```'
+            echo "$report"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            if grep -q "API breakage" "$RUNNER_TEMP/api.txt"; then
+              echo "::error::This pull request breaks the public API. For a major release, add each line above, without the emoji, to .github/api-breakage-allowlist.txt."
+            else
+              echo "::error::The API comparison failed before reporting; see the log above."
+            fi
+          fi
+          exit "$status"
+
   thread-sanitizer:
     name: Tests with Thread Sanitizer (macOS)
     needs: changes
@@ -269,7 +314,7 @@ jobs:
     # `changes` itself failing doesn't pass either.
     name: CI passed
     if: always()
-    needs: [changes, spm, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows]
+    needs: [changes, spm, api-breakage, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
