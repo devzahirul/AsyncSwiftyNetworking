@@ -97,7 +97,8 @@ public final class LoggingInterceptor: RequestInterceptor, ResponseInterceptor, 
     }
 
     /// Creates a new logging interceptor that also redacts sensitive-looking names.
-    // Kept with its 2.0.0 signature, so code that refers to it by name still compiles (#71).
+    ///
+    /// Kept with its 2.0.0 signature, so code that refers to it by name still compiles (#71).
     public convenience init(
         level: LogLevel = .verbose,
         subsystem: String = Bundle.main.bundleIdentifier ?? "AsyncSwiftyNetworking",

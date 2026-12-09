@@ -34,7 +34,8 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
     }
 
     /// Initialize with HTTP method and path, resolving the client from `DI.shared`.
-    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    ///
+    /// Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
     public init(
         _ method: HTTPMethod,
         _ path: String,

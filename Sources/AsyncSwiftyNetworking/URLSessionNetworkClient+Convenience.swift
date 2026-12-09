@@ -64,7 +64,8 @@ public extension URLSessionNetworkClient {
 
     /// Convenience initializer with common interceptors, using `TokenStorageContainer.shared`
     /// and `URLSession.shared`.
-    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    ///
+    /// Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
     public static func withDefaultInterceptors(
         enableLogging: Bool = false,
         configuration: NetworkConfiguration = .default
@@ -149,7 +150,8 @@ public extension URLSessionNetworkClient {
     }
 
     /// Creates a client with authentication support, using `URLSession.shared`.
-    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    ///
+    /// Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
     static func withAuth(
         baseURL: String,
         tokenStorage: TokenStorage,
@@ -166,7 +168,8 @@ public extension URLSessionNetworkClient {
     }
 
     /// Creates a client optimized for mobile networks with retry support, using `URLSession.shared`.
-    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    ///
+    /// Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
     static func mobile(baseURL: String) -> URLSessionNetworkClient {
         mobile(baseURL: baseURL, session: URLSession.shared)
     }
@@ -211,7 +214,8 @@ public extension URLSessionNetworkClient {
     }
 
     /// Creates a custom client with user-provided interceptors, using `URLSession.shared`.
-    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    ///
+    /// Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
     static func custom(
         baseURL: String,
         requestInterceptors: [RequestInterceptor],
