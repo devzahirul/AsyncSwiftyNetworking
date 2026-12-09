@@ -60,6 +60,29 @@ swiftlint lint --strict
   before removing.
 - One logical change per commit makes review easier.
 
+### Public API compatibility
+
+Every pull request compares the public API with its base branch
+(`swift package diagnose-api-breaking-changes`), and fails if anything was removed or changed
+incompatibly. Within a major version, add new API instead, and deprecate what should go.
+
+For a change meant for the next major release, accept each reported break by adding its line,
+exactly as the report prints it but without the emoji, to `.github/api-breakage-allowlist.txt`.
+For example:
+
+```
+API breakage: func Client.remove(id:) has been removed
+```
+
+The file holds those lines and nothing else: the tool doesn't skip `#` lines, and one comment
+makes every entry stop matching. Empty it again after the major release ships.
+
+To run the check locally against `main`:
+
+```bash
+swift package diagnose-api-breaking-changes origin/main
+```
+
 ## What CI runs
 
 CI runs on pull requests and on pushes to `main`. A push to another branch runs nothing; use
@@ -68,6 +91,7 @@ CI runs on pull requests and on pushes to `main`. A push to another branch runs 
 | Job | Where |
 |---|---|
 | SwiftPM build and tests, and the coverage gate | macOS |
+| Public API compared with the base branch (pull requests only) | macOS |
 | Tests with Thread Sanitizer | macOS |
 | Builds for iOS, tvOS, watchOS and visionOS | macOS, one job |
 | Tests on the iOS Simulator, in a host app so Keychain tests run | macOS |
