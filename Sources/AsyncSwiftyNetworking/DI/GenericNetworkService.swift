@@ -17,6 +17,13 @@ public final class GenericNetworkService<T: HTTPResponseDecodable>: @unchecked S
         self.client = LazyNetworkClient(container: container)
     }
 
+    /// Initialize with an endpoint, resolving the client from `DI.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    public init(_ endpoint: RequestBuilder) {
+        self.endpoint = endpoint
+        self.client = LazyNetworkClient(container: .shared)
+    }
+
     /// Initialize with an endpoint and a client with a base URL.
     /// - Parameters:
     ///   - endpoint: The request builder for this resource
@@ -60,6 +67,13 @@ public final class GenericListService<T: Decodable>: @unchecked Sendable {
     public init(_ endpoint: RequestBuilder, container: DI = .shared) {
         self.endpoint = endpoint
         self.client = LazyNetworkClient(container: container)
+    }
+
+    /// Initialize with an endpoint, resolving the client from `DI.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    public init(_ endpoint: RequestBuilder) {
+        self.endpoint = endpoint
+        self.client = LazyNetworkClient(container: .shared)
     }
 
     /// Initialize with an endpoint and a client with a base URL.

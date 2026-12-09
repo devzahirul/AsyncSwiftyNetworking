@@ -62,6 +62,21 @@ public extension URLSessionNetworkClient {
         )
     }
 
+    /// Convenience initializer with common interceptors, using `TokenStorageContainer.shared`
+    /// and `URLSession.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    public static func withDefaultInterceptors(
+        enableLogging: Bool = false,
+        configuration: NetworkConfiguration = .default
+    ) -> URLSessionNetworkClient {
+        withDefaultInterceptors(
+            enableLogging: enableLogging,
+            configuration: configuration,
+            tokenStorage: TokenStorageContainer.shared,
+            session: URLSession.shared
+        )
+    }
+
     /// Creates a client with minimal configuration - perfect for quick prototyping
     /// - Parameters:
     ///   - baseURL: The base URL for all requests
@@ -133,6 +148,29 @@ public extension URLSessionNetworkClient {
         )
     }
 
+    /// Creates a client with authentication support, using `URLSession.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    static func withAuth(
+        baseURL: String,
+        tokenStorage: TokenStorage,
+        refreshHandler: TokenRefreshHandler,
+        logging: Bool = false
+    ) -> URLSessionNetworkClient {
+        withAuth(
+            baseURL: baseURL,
+            tokenStorage: tokenStorage,
+            refreshHandler: refreshHandler,
+            logging: logging,
+            session: URLSession.shared
+        )
+    }
+
+    /// Creates a client optimized for mobile networks with retry support, using `URLSession.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    static func mobile(baseURL: String) -> URLSessionNetworkClient {
+        mobile(baseURL: baseURL, session: URLSession.shared)
+    }
+
     /// Creates a client optimized for mobile networks with retry support
     /// - Parameters:
     ///   - baseURL: The base URL for all requests
@@ -169,6 +207,23 @@ public extension URLSessionNetworkClient {
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,
             baseURL: baseURL
+        )
+    }
+
+    /// Creates a custom client with user-provided interceptors, using `URLSession.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    static func custom(
+        baseURL: String,
+        requestInterceptors: [RequestInterceptor],
+        responseInterceptors: [ResponseInterceptor] = [],
+        configuration: NetworkConfiguration = .default
+    ) -> URLSessionNetworkClient {
+        custom(
+            baseURL: baseURL,
+            requestInterceptors: requestInterceptors,
+            responseInterceptors: responseInterceptors,
+            configuration: configuration,
+            session: URLSession.shared
         )
     }
 

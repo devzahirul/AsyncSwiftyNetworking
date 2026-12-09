@@ -56,7 +56,7 @@ public final class LoggingInterceptor: RequestInterceptor, ResponseInterceptor, 
 
     private let defaultLevel: LogLevel
     private let sink: LogSink
-    private let redactor: LogRedactor
+    let redactor: LogRedactor
     private let counterLock = NSLock()
     private var bodiesFormatted = 0
 
@@ -93,6 +93,29 @@ public final class LoggingInterceptor: RequestInterceptor, ResponseInterceptor, 
                 detectsSensitiveNames: redactsSensitiveNames,
                 maxBodyLength: max(0, maxBodyLength)
             )
+        )
+    }
+
+    /// Creates a new logging interceptor that also redacts sensitive-looking names.
+    // Kept with its 2.0.0 signature, so code that refers to it by name still compiles (#71).
+    public convenience init(
+        level: LogLevel = .verbose,
+        subsystem: String = Bundle.main.bundleIdentifier ?? "AsyncSwiftyNetworking",
+        category: String = "Network",
+        redactedHeaders: Set<String> = LoggingInterceptor.defaultRedactedHeaders,
+        redactedQueryItems: Set<String> = LoggingInterceptor.defaultRedactedQueryItems,
+        redactedBodyKeys: Set<String> = LoggingInterceptor.defaultRedactedBodyKeys,
+        maxBodyLength: Int = 2000
+    ) {
+        self.init(
+            level: level,
+            subsystem: subsystem,
+            category: category,
+            redactedHeaders: redactedHeaders,
+            redactedQueryItems: redactedQueryItems,
+            redactedBodyKeys: redactedBodyKeys,
+            redactsSensitiveNames: true,
+            maxBodyLength: maxBodyLength
         )
     }
 

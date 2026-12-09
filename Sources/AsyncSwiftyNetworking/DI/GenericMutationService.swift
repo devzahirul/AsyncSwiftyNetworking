@@ -33,6 +33,21 @@ public final class GenericMutationService<Request: Encodable, Response: HTTPResp
         self.client = LazyNetworkClient(container: container)
     }
 
+    /// Initialize with HTTP method and path, resolving the client from `DI.shared`.
+    // Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
+    public init(
+        _ method: HTTPMethod,
+        _ path: String,
+        loggingEnabled: Bool = true,
+        requiresAuthentication: Bool = true
+    ) {
+        self.method = method
+        self.path = path
+        self.loggingEnabled = loggingEnabled
+        self.requiresAuthentication = requiresAuthentication
+        self.client = LazyNetworkClient(container: .shared)
+    }
+
     /// Initialize with a client that has a base URL.
     /// - Parameters:
     ///   - method: The HTTP method.

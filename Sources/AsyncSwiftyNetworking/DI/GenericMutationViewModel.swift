@@ -18,7 +18,11 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
 
     /// Resolves its service from `container` on first use: a container of your own keeps
     /// registrations apart, for example in tests.
-    public init(container: DI) {
+    ///
+    /// A convenience initializer, so this open class gains no designated initializer, which
+    /// could break subclasses in other modules (#71).
+    public convenience init(container: DI) {
+        self.init()
         self.container = container
     }
 
