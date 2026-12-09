@@ -27,6 +27,13 @@ All notable changes to this project are documented here. The format follows
   resolving one could find the other's factory, and resolving one from the other's factory
   was reported as a dependency cycle. Registrations are now keyed by the type itself; messages
   still show the name. The view-model cache's keys are unchanged. (#98)
+- Signatures that 2.1.0, and the unreleased changes since, replaced with versions taking an extra
+  defaulted parameter are back alongside the new ones: `LoggingInterceptor`'s 2.0.0 initializer,
+  the services' and `GenericMutationService`'s 2.1.0 initializers, and the 2.1.0 forms of
+  `withDefaultInterceptors`, `withAuth`, `mobile` and `custom`. Calls compiled either way;
+  references to them by name (such as `GenericNetworkService.init`) compile again.
+  `GenericMutationViewModel.init(container:)` is a convenience initializer, so the open class
+  gains no designated initializer. Found by the new API check. (#71)
 
 ### Added
 - `DI.resolveOrThrow(_:)` and `DIError`: a missing registration or a dependency cycle can be
