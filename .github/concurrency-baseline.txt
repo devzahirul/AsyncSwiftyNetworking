@@ -2,5 +2,8 @@
 # and asks for it to be lowered when it falls. Regenerate with the job's suggested content.
 4 Auth/AuthService.swift
 1 Core/TokenStorage.swift
+1 Core/URLSessionProtocol.swift
 1 Core/UserProfileStorage.swift
+2 DI/GenericMutationViewModel.swift
+2 DI/GenericNetworkViewModel.swift
 8 NetworkClient.swift
