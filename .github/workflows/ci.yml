@@ -92,8 +92,11 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # Atomic coverage counters: tests run in parallel, and LLVM's default counters drop
+      # increments when threads race. A line's count is often derived by subtracting other
+      # counters, so a lost increment can report a line that ran as never run.
       - name: Test with coverage
-        run: swift test --enable-code-coverage
+        run: swift test --enable-code-coverage -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all
 
       # The coverage gate (#92). It runs here only: the library has no platform-specific code
       # (no `#if os(...)`), so macOS compiles every line iOS does. If that changes, measure the

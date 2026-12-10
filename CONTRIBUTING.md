@@ -25,10 +25,11 @@ run on Apple platforms.
 
 ### Coverage
 
-CI requires **100% line coverage** of in-scope code. To check locally:
+CI requires **100% line coverage** of in-scope code. To check locally (the `-Xllvm` flag makes
+the coverage counters atomic, so tests running in parallel can't make a line that ran look unrun):
 
 ```bash
-swift test --enable-code-coverage
+swift test --enable-code-coverage -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all
 BIN=$(swift build --show-bin-path)
 xcrun llvm-cov export -format=lcov \
   -instr-profile "$BIN/codecov/default.profdata" \
