@@ -107,6 +107,18 @@ jobs:
             -ignore-filename-regex '(Tests|\.build)/' > coverage.lcov
           python3 .github/scripts/coverage_gate.py coverage.lcov
 
+      # Strict-concurrency ratchet (#69): a library-only build with complete checking. In
+      # Swift 5 mode its diagnostics are warnings; the ratchet fails if a file gains any that
+      # would be errors in Swift 6 mode, and asks for the baseline to be lowered when one goes.
+      - name: Strict-concurrency ratchet
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          swift build --target AsyncSwiftyNetworking -Xswiftc -strict-concurrency=complete 2>&1 \
+            | tee "$RUNNER_TEMP/strict-concurrency.log"
+          python3 .github/scripts/concurrency_ratchet.py "$RUNNER_TEMP/strict-concurrency.log" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
       - name: Upload the coverage report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

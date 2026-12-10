@@ -39,7 +39,7 @@ public extension URLSessionNetworkClient {
     ///   - session: The session that sends requests. Default is `URLSession.shared`; pass a
     ///     test double in tests.
     /// - Returns: A configured URLSessionNetworkClient instance.
-    public static func withDefaultInterceptors(
+    static func withDefaultInterceptors(
         enableLogging: Bool = false,
         configuration: NetworkConfiguration = .default,
         tokenStorage: TokenStorage = TokenStorageContainer.shared,
@@ -66,7 +66,7 @@ public extension URLSessionNetworkClient {
     /// and `URLSession.shared`.
     ///
     /// Kept with its 2.1.0 signature, so code that refers to it by name still compiles (#71).
-    public static func withDefaultInterceptors(
+    static func withDefaultInterceptors(
         enableLogging: Bool = false,
         configuration: NetworkConfiguration = .default
     ) -> URLSessionNetworkClient {

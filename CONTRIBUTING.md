@@ -42,6 +42,23 @@ a test (for example a `fatalError` after a setup mistake), mark it with
 `// coverage:ignore: <reason>`. Files left out entirely are listed, each with a reason, in
 `.github/coverage/exclusions.txt`. Every exclusion needs a reason that reviewers can check.
 
+### Strict concurrency
+
+CI builds the library with `-strict-concurrency=complete` and counts, per file, the diagnostics
+that would be errors in Swift 6 language mode. `.github/concurrency-baseline.txt` holds the counts
+allowed today:
+
+- a file with more than its count fails: fix the new diagnostic rather than raising the count;
+- a file with fewer fails too, and the job summary prints the new baseline to commit, so the
+  numbers only go down.
+
+At zero, the package moves to Swift 6 language mode and the ratchet goes away. To check locally:
+
+```bash
+swift build --target AsyncSwiftyNetworking -Xswiftc -strict-concurrency=complete 2>&1 | tee build.log
+python3 .github/scripts/concurrency_ratchet.py build.log
+```
+
 ### SwiftLint
 
 CI runs SwiftLint 0.65.1 in strict mode, so every warning fails the build:

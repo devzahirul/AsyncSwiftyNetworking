@@ -1,0 +1,6 @@
+# Diagnostics per file that block Swift 6 language mode (#69). CI fails if a count rises,
+# and asks for it to be lowered when it falls. Regenerate with the job's suggested content.
+4 Auth/AuthService.swift
+1 Core/TokenStorage.swift
+1 Core/UserProfileStorage.swift
+8 NetworkClient.swift
