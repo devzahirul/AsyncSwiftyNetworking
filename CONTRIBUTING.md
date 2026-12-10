@@ -25,10 +25,11 @@ run on Apple platforms.
 
 ### Coverage
 
-CI requires **100% line coverage** of in-scope code. To check locally:
+CI requires **100% line coverage** of in-scope code. To check locally (the `-Xllvm` flag makes
+the coverage counters atomic, so tests running in parallel can't make a line that ran look unrun):
 
 ```bash
-swift test --enable-code-coverage
+swift test --enable-code-coverage -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all
 BIN=$(swift build --show-bin-path)
 xcrun llvm-cov export -format=lcov \
   -instr-profile "$BIN/codecov/default.profdata" \
@@ -41,6 +42,23 @@ The gate lists every in-scope line no test runs. Add a test for it. If a line tr
 a test (for example a `fatalError` after a setup mistake), mark it with
 `// coverage:ignore: <reason>`. Files left out entirely are listed, each with a reason, in
 `.github/coverage/exclusions.txt`. Every exclusion needs a reason that reviewers can check.
+
+### Strict concurrency
+
+CI builds the library with `-strict-concurrency=complete` and counts, per file, the diagnostics
+that would be errors in Swift 6 language mode. `.github/concurrency-baseline.txt` holds the counts
+allowed today:
+
+- a file with more than its count fails: fix the new diagnostic rather than raising the count;
+- a file with fewer fails too, and the job summary prints the new baseline to commit, so the
+  numbers only go down.
+
+At zero, the package moves to Swift 6 language mode and the ratchet goes away. To check locally:
+
+```bash
+swift build --target AsyncSwiftyNetworking -Xswiftc -strict-concurrency=complete 2>&1 | tee build.log
+python3 .github/scripts/concurrency_ratchet.py build.log
+```
 
 ### SwiftLint
 
