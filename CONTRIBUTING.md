@@ -115,8 +115,9 @@ CI runs on pull requests and on pushes to `main`. A push to another branch runs 
 | Tests on the iOS Simulator, in a host app so Keychain tests run | macOS |
 | The example app | macOS |
 | SwiftLint (official image) and actionlint | Linux |
+| Secret scan (gitleaks) of the commits the change adds | Linux |
 
-A pull request that only changes documentation skips the Swift jobs. The **CI passed** check
+A pull request that only changes documentation skips the Swift jobs, but never the secret scan. The **CI passed** check
 summarises the rest, and it's the one that must be green before a merge.
 
 GitHub's macOS runners are sometimes short of capacity. A job that fails with "The job was not
@@ -125,6 +126,19 @@ fixing in the code.
 
 The workflows pin every action to a full commit SHA, with the version in a comment. Dependabot
 proposes updates weekly; review them like any other change.
+
+### Security scanning
+
+- **Secrets.** GitHub secret scanning and push protection are on for the repository, and the
+  **Secret scan** job runs gitleaks on every change. If it flags a real secret, revoke the secret
+  first: deleting it from the branch doesn't un-publish it. If it flags a test fixture, add the
+  fixture's exact value to `.gitleaks.toml` with a reason. Don't allowlist whole paths.
+- **CodeQL** (`codeql.yml`) analyzes the library on pull requests, on `main` and weekly, with the
+  `security-extended` queries. Results are under **Security → Code scanning**. A pull request
+  that adds an alert of high severity or above fails the **CodeQL** check, and the ruleset blocks
+  merging it. If an alert is a false positive, dismiss it there with a reason.
+- **OpenSSF Scorecard** (`scorecard.yml`) rates the repository's supply-chain practices weekly
+  and on each push to `main`, for the badge in the README.
 
 ## Releases
 

@@ -4,6 +4,7 @@
   <img src="https://img.shields.io/badge/Swift-5.9+-orange.svg" alt="Swift 5.9+">
   <img src="https://img.shields.io/badge/Platforms-iOS%2015%20|%20macOS%2012%20|%20tvOS%2015%20|%20watchOS%208%20|%20visionOS%201-blue.svg" alt="Platforms">
   <img src="https://img.shields.io/badge/License-MIT-lightgrey.svg" alt="MIT License">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/devzahirul/AsyncSwiftyNetworking"><img src="https://api.scorecard.dev/projects/github.com/devzahirul/AsyncSwiftyNetworking/badge" alt="OpenSSF Scorecard"></a>
 </p>
 
 # AsyncSwiftyNetworking
