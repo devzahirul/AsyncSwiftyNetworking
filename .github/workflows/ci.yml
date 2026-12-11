@@ -311,13 +311,18 @@ jobs:
     timeout-minutes: 10
     env:
       ACTIONLINT_VERSION: 1.7.7
+      # From the release's actionlint_1.7.7_checksums.txt.
+      ACTIONLINT_SHA256: 023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install actionlint ${{ env.ACTIONLINT_VERSION }}
         run: |
-          # The install script at the v1.7.7 commit, not the tag, which could be moved.
-          bash <(curl -fsSL "https://raw.githubusercontent.com/rhysd/actionlint/03d0035246f3e81f36aed592ffb4bebf33a03106/scripts/download-actionlint.bash") \
-            "$ACTIONLINT_VERSION" "$RUNNER_TEMP"
+          # The release archive, checked against its checksum before anything from it runs.
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
 
       - name: Run actionlint
         run: '"$RUNNER_TEMP/actionlint" -color'
