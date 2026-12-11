@@ -1,0 +1,14 @@
+# Secret scanning for CI (#72). gitleaks' default rules, plus an allowlist of known test
+# fixtures. Allowlist each fixture by its exact value, not by path, so a real secret pasted
+# into a test is still caught. To allow a new fixture, add its exact value here with a reason.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures that look like secrets but aren't"
+regexTarget = "secret"
+regexes = [
+  # Sec-WebSocket-Key sample (base64 of "the sample"): LoggingPrivacyTests checks it stays visible.
+  '''^dGhlIHNhbXBsZQ==$''',
+]

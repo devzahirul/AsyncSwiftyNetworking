@@ -325,6 +325,76 @@ jobs:
       - name: Test the CI and release scripts
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
+  secrets:
+    # Secret scanning (#72): the commits a pull request, merge group or push adds, so the
+    # token removed in #1 (still in history) doesn't fail every run. Manual runs and releases
+    # scan the checked-out files. Runs for every change, docs included.
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks ${{ env.GITLEAKS_VERSION }}
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Scan for secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+          GROUP_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="$PR_BASE..$PR_HEAD" ;;
+            merge_group) range="$GROUP_BASE..$GROUP_HEAD" ;;
+            push) range="$PUSH_BEFORE..$PUSH_AFTER" ;;
+            *) range="" ;;
+          esac
+          # A push that creates the branch has no "before" commit; scan the files instead.
+          case "$range" in 0000000000000000000000000000000000000000..*) range="" ;; esac
+
+          report="$RUNNER_TEMP/gitleaks.json"
+          status=0
+          if [ -n "$range" ]; then
+            echo "Scanning the commits in $range"
+            "$RUNNER_TEMP/gitleaks" git --log-opts="$range" --config .gitleaks.toml \
+              --redact --no-banner --verbose --report-format json --report-path "$report" . || status=$?
+          else
+            echo "Scanning the checked-out files"
+            "$RUNNER_TEMP/gitleaks" dir --config .gitleaks.toml \
+              --redact --no-banner --verbose --report-format json --report-path "$report" . || status=$?
+          fi
+
+          if [ "$status" -ne 0 ]; then
+            {
+              echo "## Secret scan failed"
+              echo
+              echo "gitleaks found something that looks like a secret (values redacted):"
+              echo
+              jq -r '.[] | "- `\(.File):\(.StartLine)` \(.RuleID)\(if .Commit != "" then " in \(.Commit[0:8])" else "" end)"' "$report" 2>/dev/null
+              echo
+              echo "If it's a real secret, revoke it first: removing it from the branch doesn't"
+              echo "un-publish it. If it's a test fixture, add its exact value to \`.gitleaks.toml\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::gitleaks found a possible secret; see the job summary."
+            exit 1
+          fi
+
   ci-passed:
     # The one check branch protection requires. Only `success` and `skipped` (a job the pull
     # request didn't need) pass; any other result fails, including ones GitHub doesn't
@@ -332,7 +402,7 @@ jobs:
     # `changes` itself failing doesn't pass either.
     name: CI passed
     if: always()
-    needs: [changes, spm, api-breakage, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows]
+    needs: [changes, spm, api-breakage, thread-sanitizer, platforms, ios-tests, example-app, lint, workflows, secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

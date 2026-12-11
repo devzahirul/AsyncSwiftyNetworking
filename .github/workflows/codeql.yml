@@ -1,0 +1,57 @@
+name: CodeQL
+
+# Code scanning for the library (#72). Results go to Security > Code scanning. On pull
+# requests, GitHub's "CodeQL" check fails for new alerts of high severity or above; the
+# ruleset in .github/rulesets/main.json also blocks merging them.
+#
+# CodeQL analyzes Swift only on macOS, and only Swift 5.4 to 6.3. The build is manual: the
+# extractor watches `swift build`, so it sees exactly what SwiftPM compiles. Test targets
+# aren't built, so findings in test code don't count.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  schedule:
+    # Weekly, for queries added to CodeQL since the last change.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  analyze:
+    name: Analyze (Swift)
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: swift
+          build-mode: manual
+          # The default queries plus the extended security suite.
+          queries: security-extended
+
+      - name: Build
+        run: swift build
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:swift
