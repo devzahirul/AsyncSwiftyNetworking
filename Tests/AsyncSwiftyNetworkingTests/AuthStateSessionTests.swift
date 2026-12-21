@@ -129,6 +129,28 @@ final class AuthStateSessionTests: XCTestCase {
         XCTAssertTrue(AuthState.shared.isLoggedIn)
     }
 
+    private final class FailingSaveStorage: TokenStorage, @unchecked Sendable {
+        var currentToken: String?
+        @discardableResult func save(_ token: String) -> Bool { false }
+        func clear() { currentToken = nil }
+    }
+
+    func testLoginSuccessDoesNotLogInWhenTokenSaveFails() {
+        defer { resetSharedState() }
+        _ = makeSession()
+        let storage = FailingSaveStorage()
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        var events: [AuthEvent] = []
+        let subscription = AuthState.shared.authEvents.sink { events.append($0) }
+        defer { subscription.cancel() }
+
+        AuthState.shared.onLoginSuccess(token: "new-token", user: "Ada")
+
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
+        XCTAssertNil(AuthState.shared.currentUser)
+        XCTAssertTrue(events.isEmpty)
+    }
+
     // MARK: - Events, plain storage and the login view model (#103)
 
     func testAuthEventsAnnounceEachChange() {

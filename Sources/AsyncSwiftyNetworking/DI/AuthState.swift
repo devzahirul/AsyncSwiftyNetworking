@@ -41,7 +41,11 @@ public final class AuthState: ObservableObject {
             // A new login starts a new session: a token refresh still running for the previous
             // one must not overwrite this token.
             RefreshTokenInterceptor.endSession(for: storage)
-            storage.save(token)
+            guard storage.save(token) else {
+                isLoggedIn = false
+                currentUser = nil
+                return
+            }
         }
         isLoggedIn = true
         currentUser = user

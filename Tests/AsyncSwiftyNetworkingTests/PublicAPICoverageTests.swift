@@ -281,10 +281,10 @@ struct NetworkErrorCoverageTests {
         #expect(entry.error.isClientError == entry.isClientError, "\(entry.error)")
     }
 
-    @Test("errorDescription is the description, so LocalizedError shows the same text", arguments: cases.indices)
-    func errorDescriptionMatchesDescription(_ index: Int) {
+    @Test("errorDescription matches localizedDescription for LocalizedError bridging", arguments: cases.indices)
+    func errorDescriptionMatchesLocalizedDescription(_ index: Int) {
         let error = Self.cases[index].error
-        #expect(error.errorDescription == error.description)
+        #expect(error.errorDescription == error.localizedDescription)
         #expect(!error.description.isEmpty)
     }
 

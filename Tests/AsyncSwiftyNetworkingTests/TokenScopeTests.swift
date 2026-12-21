@@ -76,4 +76,39 @@ struct TokenScopeTests {
         #expect(sent.first?.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
         #expect(sent.last?.value(forHTTPHeaderField: "Authorization") == nil)
     }
+
+    @Test("withAuth fails closed when baseURL has no valid host", arguments: ["/relative", ""])
+    func invalidBaseURLSendsNoToken(baseURL: String) async throws {
+        let storage = MockTokenStorage()
+        storage.mockToken = "secret"
+        let session = MockURLSession()
+        session.mockSuccess(TestUserResponse(id: 1, name: "Test", email: nil))
+        let client = URLSessionNetworkClient.withAuth(
+            baseURL: baseURL,
+            tokenStorage: storage,
+            refreshHandler: MockTokenRefreshHandler(),
+            session: session
+        )
+
+        let _: TestUserResponse = try await client.request(TestEndpoint.getUsers, baseUrl: "https://api.test.com")
+
+        #expect(session.capturedRequests.first?.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test("withAuth accepts a custom NetworkConfiguration")
+    func withAuthUsesCustomConfiguration() async {
+        let session = MockURLSession()
+        session.mockNetworkFailure(URLError(.timedOut))
+        let client = URLSessionNetworkClient.withAuth(
+            baseURL: "https://api.test.com",
+            tokenStorage: MockTokenStorage(),
+            refreshHandler: MockTokenRefreshHandler(),
+            configuration: NetworkConfiguration(retryPolicy: .fixed(maxRetries: 1, delay: 0)),
+            session: session
+        )
+
+        let _: TestUserResponse? = try? await client.request(.get("/me"))
+
+        #expect(session.capturedRequests.count == 2)
+    }
 }

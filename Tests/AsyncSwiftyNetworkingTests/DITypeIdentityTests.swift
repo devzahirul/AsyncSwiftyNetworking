@@ -1,10 +1,17 @@
+import Combine
 import Testing
 import Foundation
 @testable import AsyncSwiftyNetworking
 
 /// Two types with the same name in different scopes, like `Profile` in two modules.
-private enum Feed { struct Profile { let source = "feed" } }
-private enum Account { struct Profile { let source = "account" } }
+private enum Feed {
+    struct Profile { let source = "feed" }
+    final class ProfileVM: ObservableObject {}
+}
+private enum Account {
+    struct Profile { let source = "account" }
+    final class ProfileVM: ObservableObject {}
+}
 
 /// Regression tests for #98: the container keyed types by their bare name, so two different
 /// types with the same name shared a registration.
@@ -56,5 +63,23 @@ struct DITypeIdentityTests {
         }
 
         #expect(try container.resolveOrThrow(Account.Profile.self).source == "account")
+    }
+
+    @Test("Same-named ViewModels stay separate and clearViewModel(_:) removes only the exact type")
+    func viewModelsAreIndependent() {
+        final class FeedVM: ObservableObject {}
+        let container = DI()
+        let feed = container.viewModel(Feed.ProfileVM.self) { Feed.ProfileVM() }
+        let account = container.viewModel(Account.ProfileVM.self) { Account.ProfileVM() }
+        let other = container.viewModel(FeedVM.self) { FeedVM() }
+
+        #expect(container.viewModel(Feed.ProfileVM.self) { Feed.ProfileVM() } === feed)
+        #expect(container.viewModel(Account.ProfileVM.self) { Account.ProfileVM() } === account)
+
+        container.clearViewModel(Feed.ProfileVM.self)
+
+        #expect(container.viewModel(Feed.ProfileVM.self) { Feed.ProfileVM() } !== feed)
+        #expect(container.viewModel(Account.ProfileVM.self) { Account.ProfileVM() } === account)
+        #expect(container.viewModel(FeedVM.self) { FeedVM() } === other)
     }
 }

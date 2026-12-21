@@ -92,15 +92,43 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
 public struct NetworkErrorView: View {
     let error: NetworkError
     let onRetry: () -> Void
+    private let onAction: ((RecoveryAction) -> Void)?
 
     public init(error: NetworkError, onRetry: @escaping () -> Void) {
         self.error = error
         self.onRetry = onRetry
+        self.onAction = nil
+    }
+
+    /// Creates an error view that forwards every recovery action (`retry`, `reauthenticate`,
+    /// `contactSupport`) to `onAction`.
+    public init(error: NetworkError, onAction: @escaping (RecoveryAction) -> Void) {
+        self.error = error
+        self.onRetry = { onAction(.retry) }
+        self.onAction = onAction
+    }
+
+    private var iconName: String {
+        switch error {
+        case .noConnection, .timeout:
+            return "wifi.exclamationmark"
+        case .unauthorized:
+            return "lock.circle"
+        case .sslError:
+            return "lock.slash"
+        default:
+            return "exclamationmark.triangle"
+        }
+    }
+
+    private var showsActionButton: Bool {
+        guard error.recoveryAction.buttonTitle != nil else { return false }
+        return onAction != nil || error.recoveryAction == .retry
     }
 
     public var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "wifi.exclamationmark")
+            Image(systemName: iconName)
                 .font(.system(size: 48))
                 .foregroundColor(.secondary)
 
@@ -109,9 +137,15 @@ public struct NetworkErrorView: View {
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)
 
-            if let buttonTitle = error.recoveryAction.buttonTitle {
-                Button(buttonTitle, action: onRetry)
-                    .buttonStyle(.borderedProminent)
+            if let buttonTitle = error.recoveryAction.buttonTitle, showsActionButton {
+                Button(buttonTitle) {
+                    if let onAction {
+                        onAction(error.recoveryAction)
+                    } else {
+                        onRetry()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
             }
         }
         .padding()

@@ -29,7 +29,7 @@ public final class UserDefaultsTokenStorage: TokenStorage, @unchecked Sendable {
     public func save(_ token: String) -> Bool {
         queue.sync {
             defaults.set(token, forKey: key)
-            return defaults.synchronize()
+            return true
         }
     }
 

@@ -30,6 +30,10 @@ public final class KeychainTokenStorage: TokenStorage, @unchecked Sendable {
     /// Reads a Keychain item: `SecItemCopyMatching`. Tests replace it to simulate failures a test
     /// can't cause for real, such as `errSecInteractionNotAllowed` while the device is locked.
     var copyMatching: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemCopyMatching
+    /// Updates a Keychain item: `SecItemUpdate`. Replaceable in tests.
+    var updateItem: (CFDictionary, CFDictionary) -> OSStatus = SecItemUpdate
+    /// Adds a Keychain item: `SecItemAdd`. Replaceable in tests.
+    var addItem: (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemAdd
 
     /// Creates a new KeychainTokenStorage instance.
     /// - Parameters:
@@ -70,12 +74,16 @@ public final class KeychainTokenStorage: TokenStorage, @unchecked Sendable {
             // Update in place first, so the token is never missing between a delete and an add.
             // The accessibility class is set when the item is first added.
             let attributes: [String: Any] = [kSecValueData as String: data]
-            var status = SecItemUpdate(baseQuery() as CFDictionary, attributes as CFDictionary)
+            var status = updateItem(baseQuery() as CFDictionary, attributes as CFDictionary)
             if status == errSecItemNotFound {
                 var query = baseQuery()
                 query[kSecValueData as String] = data
                 query[kSecAttrAccessible as String] = accessible
-                status = SecItemAdd(query as CFDictionary, nil)
+                status = addItem(query as CFDictionary, nil)
+                if status == errSecDuplicateItem {
+                    // Another instance or extension added the item between update and add.
+                    status = updateItem(baseQuery() as CFDictionary, attributes as CFDictionary)
+                }
             }
 
             guard record(status) else { return false }

@@ -83,7 +83,7 @@ struct ErrorClassificationTests {
 
         #expect(error.localizedDescription == "Server returned an error with status code: 422")
         #expect(error.description == "NetworkError.serverError(422): Server returned an error")
-        #expect(error.errorDescription == error.description)
+        #expect(error.errorDescription == error.localizedDescription)
     }
 
     @Test("A non-empty server message is still shown")

@@ -122,8 +122,33 @@ public extension URLSessionNetworkClient {
         logging: Bool = false,
         session: any URLSessionProtocol = URLSession.shared
     ) -> URLSessionNetworkClient {
-        // Send the token only to the API's own host, never to third parties this client calls.
-        let apiHosts = URLComponents(string: baseURL)?.host.map { Set([$0.lowercased()]) }
+        withAuth(
+            baseURL: baseURL,
+            tokenStorage: tokenStorage,
+            refreshHandler: refreshHandler,
+            logging: logging,
+            configuration: .default,
+            session: session
+        )
+    }
+
+    /// Creates a client with authentication, auto token refresh, and a custom network configuration.
+    static func withAuth(
+        baseURL: String,
+        tokenStorage: TokenStorage,
+        refreshHandler: TokenRefreshHandler,
+        logging: Bool = false,
+        configuration: NetworkConfiguration,
+        session: any URLSessionProtocol = URLSession.shared
+    ) -> URLSessionNetworkClient {
+        // Send the token only to the API's own host. Fail closed on malformed/hostless base URLs
+        // instead of passing `nil` (which allows any HTTPS host).
+        let apiHosts: Set<String>
+        if let host = URLComponents(string: baseURL)?.host, !host.isEmpty {
+            apiHosts = [host.lowercased()]
+        } else {
+            apiHosts = []
+        }
         let authInterceptor = AuthInterceptor(storage: tokenStorage, allowedHosts: apiHosts)
         let refreshInterceptor = RefreshTokenInterceptor(
             tokenStorage: tokenStorage,
@@ -142,7 +167,7 @@ public extension URLSessionNetworkClient {
 
         return URLSessionNetworkClient(
             session: session,
-            configuration: .default,
+            configuration: configuration,
             requestInterceptors: requestInterceptors,
             responseInterceptors: responseInterceptors,
             baseURL: baseURL

@@ -7,6 +7,22 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- `NetworkError.errorDescription` now returns `localizedDescription` instead of the debug-prefixed
+  `description`, so catching `Error` and `NetworkError` produce the same message.
+- `NetworkErrorView(error:onRetry:)` no longer routes non-retry recovery actions (`"Sign In"`,
+  `"Contact Support"`) to `onRetry`, and shows a contextual icon per error kind.
+- `RetryPolicy.isSafeToRetry` rejects empty or whitespace-only `Idempotency-Key` headers instead
+  of treating them as safe to retry.
+- `URLSessionNetworkClient.withAuth` fails closed (allows no hosts) when `baseURL` is malformed
+  or has no host, instead of widening `allowedHosts` to all HTTPS hosts.
+- `KeychainTokenStorage.save(_:)` retries `SecItemUpdate` once if `SecItemAdd` returns
+  `errSecDuplicateItem` due to a concurrent writer.
+- `AuthState.onLoginSuccess` no longer marks the user logged in or emits `.loggedIn` if
+  `TokenStorage.save(_:)` returns `false`.
+- `UserDefaultsTokenStorage.save(_:)` no longer calls deprecated `UserDefaults.synchronize()`.
+- `DI.viewModel(_:factory:)` keys cached ViewModels by type identity (`ObjectIdentifier`), keeping
+  same-named types in different modules separate while preserving name-based
+  `clearViewModel(key:)` and `clearViewModels(withPrefix:)`.
 - `requestResult` reported a cancelled call as `.failure(.underlying("… CancellationError …"))`,
   so screens showed an error when the user navigated away. It now returns `.failure(.cancelled)`.
   (#64)
@@ -36,6 +52,12 @@ All notable changes to this project are documented here. The format follows
   gains no designated initializer. Found by the new API check. (#71)
 
 ### Added
+- `PrivacyInfo.xcprivacy` bundled with the package declaring `UserDefaults` API usage (`CA92.1`).
+- `NetworkErrorView.init(error:onAction:)` for handling all `RecoveryAction` cases.
+- `URLSessionNetworkClient.withAuth(..., configuration:, session:)` overload accepting a custom
+  `NetworkConfiguration`.
+- `DI.clearViewModel(_:)` for clearing a cached ViewModel by exact type identity.
+- `DIError` now conforms to `LocalizedError`.
 - `DI.resolveOrThrow(_:)` and `DIError`: a missing registration or a dependency cycle can be
   handled instead of stopping the app. `register(_:factory:)` accepts throwing factories, so a
   factory can resolve its dependencies with `resolveOrThrow`. (#90)
