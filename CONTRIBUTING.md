@@ -8,7 +8,7 @@ releases work.
 - **Bugs and features:** open an issue first, using the bug or feature form, so we can agree on
   the approach before you write code.
 - **Security problems:** don't open a public issue. Use GitHub's private vulnerability reporting
-  (**Security → Report a vulnerability**).
+  (**Security → Report a vulnerability**). [SECURITY.md](SECURITY.md) has the details.
 
 ## Building and testing
 
