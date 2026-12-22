@@ -82,4 +82,17 @@ struct DITypeIdentityTests {
         #expect(container.viewModel(Account.ProfileVM.self) { Account.ProfileVM() } === account)
         #expect(container.viewModel(FeedVM.self) { FeedVM() } === other)
     }
+
+    @Test("A ViewModel cached by type and one cached under the type's name are separate, and cleared by that name")
+    func typeAndNameKeysAreSeparate() {
+        let container = DI()
+        let byType = container.viewModel(Feed.ProfileVM.self) { Feed.ProfileVM() }
+        let byKey = container.viewModel(key: "ProfileVM") { Feed.ProfileVM() }
+        #expect(byType !== byKey)
+
+        container.clearViewModel(key: "ProfileVM")
+
+        #expect(container.viewModel(Feed.ProfileVM.self) { Feed.ProfileVM() } !== byType)
+        #expect(container.viewModel(key: "ProfileVM") { Feed.ProfileVM() } !== byKey)
+    }
 }

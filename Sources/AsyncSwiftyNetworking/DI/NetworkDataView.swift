@@ -6,6 +6,7 @@ public struct NetworkDataView<T: HTTPResponseDecodable, Content: View>: View {
 
     @ObservedObject private var viewModel: GenericNetworkViewModel<T>
     private let content: (T) -> Content
+    private let onAction: ((RecoveryAction) -> Void)?
 
     /// Initialize with a ViewModel and content builder
     /// - Parameters:
@@ -17,6 +18,19 @@ public struct NetworkDataView<T: HTTPResponseDecodable, Content: View>: View {
     ) {
         self.viewModel = viewModel
         self.content = content
+        self.onAction = nil
+    }
+
+    /// Creates a view whose error state also offers "Sign In" and "Contact Support" when they
+    /// fit the error. "Try Again" always reloads; the other actions are passed to `onAction`.
+    public init(
+        _ viewModel: GenericNetworkViewModel<T>,
+        onAction: @escaping (RecoveryAction) -> Void,
+        @ViewBuilder content: @escaping (T) -> Content
+    ) {
+        self.viewModel = viewModel
+        self.content = content
+        self.onAction = onAction
     }
 
     public var body: some View {
@@ -25,7 +39,7 @@ public struct NetworkDataView<T: HTTPResponseDecodable, Content: View>: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.error {
-                NetworkErrorView(error: error) {
+                ReloadingErrorView(error: error, onAction: onAction) {
                     Task { await viewModel.load() }
                 }
             } else if let data = viewModel.data {
@@ -49,6 +63,7 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
 
     @ObservedObject private var viewModel: GenericListViewModel<T>
     private let row: (T) -> Row
+    private let onAction: ((RecoveryAction) -> Void)?
 
     public init(
         _ viewModel: GenericListViewModel<T>,
@@ -56,6 +71,19 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
     ) {
         self.viewModel = viewModel
         self.row = row
+        self.onAction = nil
+    }
+
+    /// Creates a view whose error state also offers "Sign In" and "Contact Support" when they
+    /// fit the error. "Try Again" always reloads; the other actions are passed to `onAction`.
+    public init(
+        _ viewModel: GenericListViewModel<T>,
+        onAction: @escaping (RecoveryAction) -> Void,
+        @ViewBuilder row: @escaping (T) -> Row
+    ) {
+        self.viewModel = viewModel
+        self.row = row
+        self.onAction = onAction
     }
 
     public var body: some View {
@@ -64,7 +92,7 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.error, viewModel.items.isEmpty {
-                NetworkErrorView(error: error) {
+                ReloadingErrorView(error: error, onAction: onAction) {
                     Task { await viewModel.load() }
                 }
             } else {
@@ -88,47 +116,30 @@ public struct NetworkListDataView<T: Decodable & Identifiable, Row: View>: View 
 
 // MARK: - Error View
 
-/// Reusable error view with retry
+/// Shows an error's message, with a button for what the user can do about it.
 public struct NetworkErrorView: View {
     let error: NetworkError
-    let onRetry: () -> Void
-    private let onAction: ((RecoveryAction) -> Void)?
+    private let handlesEveryAction: Bool
+    private let perform: (RecoveryAction) -> Void
 
+    /// Creates an error view that can only retry. Its button is always "Try Again".
     public init(error: NetworkError, onRetry: @escaping () -> Void) {
         self.error = error
-        self.onRetry = onRetry
-        self.onAction = nil
+        self.handlesEveryAction = false
+        self.perform = { _ in onRetry() }
     }
 
-    /// Creates an error view that forwards every recovery action (`retry`, `reauthenticate`,
-    /// `contactSupport`) to `onAction`.
+    /// Creates an error view whose button offers the error's own `recoveryAction` (`retry`,
+    /// `reauthenticate` or `contactSupport`) and passes it to `onAction`.
     public init(error: NetworkError, onAction: @escaping (RecoveryAction) -> Void) {
         self.error = error
-        self.onRetry = { onAction(.retry) }
-        self.onAction = onAction
-    }
-
-    private var iconName: String {
-        switch error {
-        case .noConnection, .timeout:
-            return "wifi.exclamationmark"
-        case .unauthorized:
-            return "lock.circle"
-        case .sslError:
-            return "lock.slash"
-        default:
-            return "exclamationmark.triangle"
-        }
-    }
-
-    private var showsActionButton: Bool {
-        guard error.recoveryAction.buttonTitle != nil else { return false }
-        return onAction != nil || error.recoveryAction == .retry
+        self.handlesEveryAction = true
+        self.perform = onAction
     }
 
     public var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: iconName)
+            Image(systemName: error.iconName)
                 .font(.system(size: 48))
                 .foregroundColor(.secondary)
 
@@ -137,18 +148,34 @@ public struct NetworkErrorView: View {
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)
 
-            if let buttonTitle = error.recoveryAction.buttonTitle, showsActionButton {
-                Button(buttonTitle) {
-                    if let onAction {
-                        onAction(error.recoveryAction)
-                    } else {
-                        onRetry()
-                    }
-                }
-                .buttonStyle(.borderedProminent)
+            if let action = error.offeredAction(handlesEveryAction: handlesEveryAction),
+               let title = action.buttonTitle {
+                Button(title) { perform(action) }
+                    .buttonStyle(.borderedProminent)
             }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The error state of the data views: a retry reloads, and other actions go to `onAction`.
+private struct ReloadingErrorView: View {
+    let error: NetworkError
+    let onAction: ((RecoveryAction) -> Void)?
+    let reload: () -> Void
+
+    var body: some View {
+        if let onAction {
+            NetworkErrorView(error: error, onAction: { action in
+                if action == .retry {
+                    reload()
+                } else {
+                    onAction(action)
+                }
+            })
+        } else {
+            NetworkErrorView(error: error, onRetry: reload)
+        }
     }
 }

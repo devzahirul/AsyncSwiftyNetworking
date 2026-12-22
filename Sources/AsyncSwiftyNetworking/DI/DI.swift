@@ -9,8 +9,6 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Storage
 
-    // Keyed by the type itself, not its name: two types can share a name, such as `Profile`
-    // in two modules (#98).
     private enum ViewModelKey: Hashable {
         case type(ObjectIdentifier)
         case string(String)
@@ -21,6 +19,8 @@ public final class DI: @unchecked Sendable {
         let name: String
     }
 
+    // Keyed by the type itself, not its name: two types can share a name, such as `Profile`
+    // in two modules (#98).
     private var factories: [ObjectIdentifier: () throws -> Any] = [:]
     private var singletons: [ObjectIdentifier: Any] = [:]
     private var viewModels: [ViewModelKey: ViewModelEntry] = [:]

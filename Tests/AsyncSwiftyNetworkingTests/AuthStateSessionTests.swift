@@ -14,7 +14,12 @@ final class AuthStateSessionTests: XCTestCase {
     private final class ExtendedStorage: ExtendedTokenStorage, @unchecked Sendable {
         var currentToken: String?
         var refreshToken: String?
-        @discardableResult func save(_ token: String) -> Bool { currentToken = token; return true }
+        var acceptsNewTokens = true
+        @discardableResult func save(_ token: String) -> Bool {
+            guard acceptsNewTokens else { return false }
+            currentToken = token
+            return true
+        }
         @discardableResult func save(accessToken: String, refreshToken: String) -> Bool {
             currentToken = accessToken
             self.refreshToken = refreshToken
@@ -129,17 +134,34 @@ final class AuthStateSessionTests: XCTestCase {
         XCTAssertTrue(AuthState.shared.isLoggedIn)
     }
 
-    private final class FailingSaveStorage: TokenStorage, @unchecked Sendable {
-        var currentToken: String?
-        @discardableResult func save(_ token: String) -> Bool { false }
-        func clear() { currentToken = nil }
+    func testFailedLoginEndsThePreviousSession() {
+        defer { resetSharedState() }
+        let storage = makeSession()
+        AuthState.shared.onLoginSuccess(token: "token-a", user: "A")
+        let screen = DI.shared.viewModel(key: "profile") { ScreenViewModel() }
+        var events: [AuthEvent] = []
+        let subscription = AuthState.shared.authEvents.sink { events.append($0) }
+        defer { subscription.cancel() }
+
+        storage.acceptsNewTokens = false
+        AuthState.shared.onLoginSuccess(token: "token-b", user: "B")
+
+        XCTAssertNil(storage.currentToken, "requests must not go out as the previous user")
+        XCTAssertNil(storage.refreshToken)
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
+        XCTAssertNil(AuthState.shared.currentUser)
+        XCTAssertEqual(events, [.loggedOut])
+        XCTAssertFalse(screen === DI.shared.viewModel(key: "profile") { ScreenViewModel() })
+
+        AuthState.shared.checkAuthStatus()
+        XCTAssertFalse(AuthState.shared.isLoggedIn, "checking again must not bring the old session back")
     }
 
-    func testLoginSuccessDoesNotLogInWhenTokenSaveFails() {
+    func testFailedLoginWithNoPreviousSessionSendsNoEvent() {
         defer { resetSharedState() }
-        _ = makeSession()
-        let storage = FailingSaveStorage()
-        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        let storage = makeSession()
+        AuthState.shared.logout()
+        storage.acceptsNewTokens = false
         var events: [AuthEvent] = []
         let subscription = AuthState.shared.authEvents.sink { events.append($0) }
         defer { subscription.cancel() }
