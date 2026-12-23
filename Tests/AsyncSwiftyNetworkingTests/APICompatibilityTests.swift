@@ -48,7 +48,8 @@ struct APICompatibilityTests {
         let defaults = withDefaults(true, .default)
         #expect(defaults.requestInterceptors.contains { $0 is AuthInterceptor })
         #expect(defaults.requestInterceptors.contains { $0 is LoggingInterceptor })
-        #expect(withAuth("https://api.test.com", storage, MockTokenRefreshHandler(), false).requestInterceptors.count == 2)
+        // Only the refresh interceptor: it attaches the token too (#61).
+        #expect(withAuth("https://api.test.com", storage, MockTokenRefreshHandler(), false).requestInterceptors.count == 1)
         #expect(mobile("https://api.test.com").storedBaseURL == "https://api.test.com")
         #expect(custom("https://api.test.com", [], [], .default).storedBaseURL == "https://api.test.com")
     }

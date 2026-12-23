@@ -21,6 +21,7 @@ final class AuthStateSessionTests: XCTestCase {
             return true
         }
         @discardableResult func save(accessToken: String, refreshToken: String) -> Bool {
+            guard acceptsNewTokens else { return false }
             currentToken = accessToken
             self.refreshToken = refreshToken
             return true

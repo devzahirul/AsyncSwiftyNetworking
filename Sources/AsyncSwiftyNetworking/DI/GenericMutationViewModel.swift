@@ -12,6 +12,8 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
 
     private var service: GenericMutationService<Request, Response>?
     private var container: DI = .shared
+    /// Set by `failLogin()` while `onSuccess` runs.
+    private var loginFailure: NetworkError?
 
     /// Resolves its service from `DI.shared` on first use.
     public init() {}
@@ -44,6 +46,7 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
         isSuccess = false
         // Clear the previous call's response, so a failure never looks like a success.
         response = nil
+        loginFailure = nil
         defer { isLoading = false }
 
         // Yield to let SwiftUI render loading state
@@ -56,6 +59,9 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
             self.response = response
             isSuccess = true
             await onSuccess(response)
+            if let loginFailure {
+                throw loginFailure
+            }
             return .success(response)
         } catch is CancellationError {
             return nil
@@ -78,6 +84,15 @@ open class GenericMutationViewModel<Request: Encodable, Response: HTTPResponseDe
     /// Override for custom failure handling
     open func onFailure(_ error: NetworkError) async {
         // Override in subclass
+    }
+
+    /// Makes the running mutation fail although the server accepted it, because the tokens it
+    /// returned couldn't be saved. Called from the login view models' `onSuccess`.
+    func failLogin() {
+        loginFailure = .underlying("The sign-in tokens couldn't be saved.")
+        // A failure must not look like a success.
+        response = nil
+        isSuccess = false
     }
 
     /// The service, resolved from the container on first use. A missing registration is
@@ -105,16 +120,26 @@ open class LoginMutationViewModel<Request: Encodable, Response: HTTPResponseDeco
 
     @Inject private var tokenStorage: TokenStorage
 
-    /// Override to provide token from response
+    /// Override to provide the access token, if the server issues no refresh token.
     open func extractToken(from response: Response) -> String? {
         return nil // Override in subclass
     }
 
+    /// Override to provide the access and refresh tokens. By default, returns the access token
+    /// from `extractToken(from:)`.
+    open func extractTokens(from response: Response) -> TokenPair? {
+        extractToken(from: response).map { TokenPair(accessToken: $0) }
+    }
+
+    /// Saves the extracted tokens. If they can't be saved, the previous session's tokens are
+    /// cleared, so requests aren't sent as the previous user, and the mutation fails.
     open override func onSuccess(_ response: Response) async {
-        if let token = extractToken(from: response) {
-            // A new login starts a new session; see `RefreshTokenInterceptor.endSession(for:)`.
-            RefreshTokenInterceptor.endSession(for: tokenStorage)
-            tokenStorage.save(token)
+        guard let tokens = extractTokens(from: response) else { return }
+        // A new login starts a new session; see `RefreshTokenInterceptor.endSession(for:)`.
+        RefreshTokenInterceptor.endSession(for: tokenStorage)
+        if !tokenStorage.startSession(with: tokens) {
+            tokenStorage.endSession()
+            failLogin()
         }
     }
 

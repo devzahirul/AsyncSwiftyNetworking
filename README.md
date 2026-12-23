@@ -212,18 +212,37 @@ let client = URLSessionNetworkClient.withAuth(
 )
 ```
 
-`withAuth` wires `AuthInterceptor` and `RefreshTokenInterceptor` together, and sends the token only to the base URL's host. When a request gets a 401:
+`withAuth` sets up a `RefreshTokenInterceptor`, which attaches the token and refreshes it, and sends the token only to the base URL's host. When a request gets a 401:
 
 1. **One refresh at a time.** The first 401 starts a refresh. Other requests that fail meanwhile wait for it, and so do requests on any other client that shares the same token storage.
 2. **No repeat refreshes.** A 401 for a token that has already been replaced is retried with the new token, without refreshing again.
 3. **Retry once.** The request is retried once with the new token. If that retry still gets a 401, the error is reported; there's no second refresh.
 4. **Rejected refresh.** If the refresh token is rejected (a 401 or other 4xx from the refresh endpoint, or `RefreshTokenError.refreshTokenExpired`), `onRefreshFailure` is called once and every waiting request fails with `.unauthorized`. Later 401s fail the same way, without calling the refresh endpoint again, until new tokens are saved.
 5. **Temporary failure.** If the refresh times out, can't connect or gets a 5xx, the user stays signed in: the waiting requests fail with that error (for example `.timeout`), the tokens are kept, and the next 401 tries again. To classify your own errors, implement `shouldEndSession(after:)` and fall back to `RefreshTokenInterceptor.isTransientRefreshFailure(_:)`.
-6. **Logout.** `AuthState.logout()`, `onSessionExpired()` and `onLoginSuccess(token:user:)` stop a refresh that is still running, so it can't sign the user back in or overwrite a new login. If you clear or replace tokens yourself, call `RefreshTokenInterceptor.endSession(for: storage)` first.
+6. **Logout.** `AuthState.logout()`, `onSessionExpired()` and `onLoginSuccess(tokens:user:)` stop a refresh that is still running, so it can't sign the user back in or overwrite a new login. If you clear or replace tokens yourself, call `RefreshTokenInterceptor.endSession(for: storage)` first.
 
 If the refreshed tokens can't be saved (for example, while the Keychain is locked), they're kept in memory for this run of the app and saved on a later request.
 
+### Signing in
+
+Register the same storage your client uses as `TokenStorage` in `DI.shared`, then tell `AuthState` about the login:
+
+```swift
+let signedIn = AuthState.shared.onLoginSuccess(
+    tokens: TokenPair(accessToken: session.accessToken, refreshToken: session.refreshToken),
+    user: session.user
+)
+// `false` means the tokens couldn't be saved, so nobody is signed in.
+```
+
+With `AuthLoginViewModel` or `LoginMutationViewModel`, override `extractTokens(from:)` instead. If the tokens can't be saved, the mutation fails and `error` is set. If your server issues no refresh token, `onLoginSuccess(token:user:)` and `extractToken(from:)` are enough.
+
 ### Keychain storage
+
+- **`KeychainTokenStorage`** stores an access token.
+- **`KeychainExtendedTokenStorage`** stores an access and a refresh token in one Keychain item, so a save replaces both or neither. Use it with `withAuth`. Tokens that version 2.1 saved in two items are moved the first time they're read.
+
+Both read the Keychain once and then keep the tokens in memory, so requests don't wait for it. Before refreshing a token, the client reads the Keychain again in case another process changed it. If an app extension can sign the user in or out, call `reload()` or `AuthState.shared.checkAuthStatus()` when the app becomes active. A `KeychainTokenStorage` with an `accessGroup` is never cached.
 
 `KeychainTokenStorage` saves atomically by updating the item in place. If the Keychain is locked (for example during a background launch before first unlock), it returns the last known token instead of reporting the user as logged out. `lastFailureStatus` tells you why a Keychain call failed, and `accessible:` sets the accessibility class.
 
@@ -345,7 +364,7 @@ typealias ProfileViewModel = GenericNetworkViewModel<Profile>
 struct MyApp: App {
     init() {
         DI.configure { container in
-            let storage = KeychainTokenStorage()
+            let storage = KeychainExtendedTokenStorage()
             container.registerSingleton(TokenStorage.self, instance: storage)
             // A singleton, so every service shares one client and one refresh coordinator
             container.registerSingleton(URLSessionNetworkClient.self, instance: .withAuth(

@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- `KeychainTokenStorage` and `KeychainExtendedTokenStorage` read the Keychain on every request,
+  twice with `withAuth`, blocking one of Swift's few concurrency threads each time. They now read
+  it once and share the result between instances. The Keychain is read again before a token
+  refresh, by `checkAuthStatus()`, and after `reload()`. Items with an `accessGroup` aren't
+  cached. (#61)
+- `KeychainExtendedTokenStorage` could store a new access token next to an old refresh token if
+  the second of its two writes failed. Both are now in one Keychain item. (#62)
+- `AuthState.onLoginSuccess(token:user:)` and `LoginMutationViewModel` kept the previous user's
+  refresh token, so the next refresh could continue as that user. (#62)
+- `AuthLoginViewModel` and `LoginMutationViewModel` reported success when the token couldn't be
+  saved. The mutation now fails, and no earlier session is left behind. (#62)
 - `NetworkError.errorDescription` now returns `localizedDescription` instead of the debug-prefixed
   `description`, so catching `Error` and `NetworkError` produce the same message.
 - `NetworkErrorView(error:onRetry:)` showed a "Sign In" or "Contact Support" button that only
@@ -54,6 +65,9 @@ All notable changes to this project are documented here. The format follows
   gains no designated initializer. Found by the new API check. (#71)
 
 ### Added
+- `AuthState.onLoginSuccess(tokens:user:)`, which also saves a refresh token and returns whether
+  the user is signed in, and `extractTokens(from:)` on both login view models. (#62)
+- `reload()` on both Keychain storages, for when another process may have changed the tokens. (#61)
 - `PrivacyInfo.xcprivacy` bundled with the package declaring `UserDefaults` API usage (`CA92.1`).
 - `NetworkErrorView.init(error:onAction:)` for handling all `RecoveryAction` cases, and an
   `onAction:` parameter on `NetworkDataView` and `NetworkListDataView` for handling "Sign In" and
@@ -78,6 +92,11 @@ All notable changes to this project are documented here. The format follows
   header names in lowercase, so `headers["ETag"]` could miss. (#64)
 
 ### Changed
+- `KeychainExtendedTokenStorage` moves tokens from its two old Keychain items to a new one the
+  first time it reads them. Code that reads the old items directly no longer finds them, and
+  going back to 2.1 signs users out. (#62)
+- `withAuth` clients have one request interceptor fewer: `RefreshTokenInterceptor` attaches the
+  token, without an `AuthInterceptor`. `hasAuthInterceptor` is still `true`. (#61)
 - `NetworkError`'s classification now agrees with the client's own retries (#94):
   - `isRetryable` is true exactly for what the client retries: timeouts, no connection, rate
     limiting, and the statuses 408, 429, 500, 502, 503 and 504. It was true for every 5xx

@@ -19,6 +19,36 @@ public protocol TokenStorage: AnyObject, Sendable {
     func clear()
 }
 
+// MARK: - New Sessions
+
+extension TokenStorage {
+    /// Saves the tokens of a new login. Never leaves the previous user's refresh token next to the
+    /// new access token: a refresh would then continue as the previous user.
+    func startSession(with tokens: TokenPair) -> Bool {
+        guard let extended = self as? ExtendedTokenStorage else {
+            return save(tokens.accessToken)
+        }
+        if let refreshToken = tokens.refreshToken {
+            return extended.save(accessToken: tokens.accessToken, refreshToken: refreshToken)
+        }
+        // If this access token is already stored, the app saved the pair itself before announcing
+        // the login, so the refresh token belongs to it.
+        if extended.currentToken != tokens.accessToken {
+            extended.clearAll()
+        }
+        return extended.save(tokens.accessToken)
+    }
+
+    /// Clears every token, including a refresh token.
+    func endSession() {
+        if let extended = self as? ExtendedTokenStorage {
+            extended.clearAll()
+        } else {
+            clear()
+        }
+    }
+}
+
 // MARK: - Token Storage Container
 
 /// A container that provides access to the current token storage.

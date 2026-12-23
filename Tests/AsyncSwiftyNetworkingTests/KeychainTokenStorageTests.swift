@@ -91,7 +91,8 @@ struct KeychainReadFailureTests {
         defer { storage.clear() }
         #expect(storage.save("abc"))
 
-        storage.copyMatching = { _, _ in errSecInteractionNotAllowed }
+        storage.item.copyMatching = { _, _ in errSecInteractionNotAllowed }
+        storage.reload()
 
         #expect(storage.currentToken == "abc")
         #expect(storage.lastFailureStatus == errSecInteractionNotAllowed)
@@ -99,10 +100,43 @@ struct KeychainReadFailureTests {
         #expect(storage.currentToken == nil, "a cleared session never comes back through the fallback")
     }
 
+    @Test("After the first read, requests don't read the Keychain again (#61)")
+    func tokenIsReadOnce() {
+        let storage = makeStorage()
+        defer { storage.clear() }
+        storage.save("abc")
+        let reads = LockedBox<Int>()
+        reads.set(0)
+        storage.item.copyMatching = { query, result in
+            reads.set((reads.value ?? 0) + 1)
+            return SecItemCopyMatching(query, result)
+        }
+        storage.reload()
+
+        for _ in 0..<100 { #expect(storage.currentToken == "abc") }
+
+        #expect(reads.value == 1)
+    }
+
+    @Test("With an access group, every read goes to the Keychain: other processes share the item")
+    func accessGroupIsNotCached() {
+        let storage = makeStorage(accessGroup: "TEAMID.com.example.shared")
+        let stored = LockedBox<String>()
+        storage.item.copyMatching = { _, result in
+            result?.pointee = Data((stored.value ?? "").utf8) as CFData
+            return errSecSuccess
+        }
+
+        stored.set("first")
+        #expect(storage.currentToken == "first")
+        stored.set("from-the-extension")
+        #expect(storage.currentToken == "from-the-extension")
+    }
+
     @Test("An item that isn't UTF-8 text reads as no token")
     func nonTextItem() {
         let storage = makeStorage()
-        storage.copyMatching = { _, result in
+        storage.item.copyMatching = { _, result in
             result?.pointee = Data([0xFF, 0xFE, 0xFD]) as CFData
             return errSecSuccess
         }
@@ -115,7 +149,7 @@ struct KeychainReadFailureTests {
     func accessGroupInQuery() {
         let storage = makeStorage(accessGroup: "TEAMID.com.example.shared")
         let seen = LockedBox<String>()
-        storage.copyMatching = { query, _ in
+        storage.item.copyMatching = { query, _ in
             seen.set((query as NSDictionary)[kSecAttrAccessGroup as String] as? String ?? "none")
             return errSecItemNotFound
         }
@@ -129,12 +163,12 @@ struct KeychainReadFailureTests {
         let storage = makeStorage()
         let updates = LockedBox<Int>()
         updates.set(0)
-        storage.updateItem = { _, _ in
+        storage.item.updateItem = { _, _ in
             let count = (updates.value ?? 0) + 1
             updates.set(count)
             return count == 1 ? errSecItemNotFound : errSecSuccess
         }
-        storage.addItem = { _, _ in errSecDuplicateItem }
+        storage.item.addItem = { _, _ in errSecDuplicateItem }
 
         #expect(storage.save("raced-token"))
         #expect(updates.value == 2)
@@ -144,15 +178,15 @@ struct KeychainReadFailureTests {
     @Test("save returns false and records status when the Keychain rejects the write")
     func saveFailureRecordsStatus() {
         let storage = makeStorage()
-        storage.updateItem = { _, _ in errSecInteractionNotAllowed }
+        storage.item.updateItem = { _, _ in errSecInteractionNotAllowed }
 
         #expect(!storage.save("token"))
         #expect(storage.lastFailureStatus == errSecInteractionNotAllowed)
     }
 }
 
-/// Tests for `KeychainExtendedTokenStorage`, which keeps the access and refresh tokens as two
-/// Keychain items (#92).
+/// Tests for `KeychainExtendedTokenStorage`, which keeps both tokens in one Keychain item
+/// (#92, #62). `TokenPairStorageTests` covers failures, with items in memory.
 @Suite("KeychainExtendedTokenStorage", .serialized)
 struct KeychainExtendedTokenStorageTests {
 
@@ -195,6 +229,29 @@ struct KeychainExtendedTokenStorageTests {
 
         storage.clearAll()
         #expect(storage.refreshToken == nil)
+    }
+
+    @Test("Tokens saved by version 2.1 in two items are moved to one, and still found by a new instance")
+    func migratesTwoItems() {
+        let service = "test.keychain.extended.\(UUID().uuidString)"
+        let oldAccess = KeychainTokenStorage(service: service, account: "access_token")
+        let oldRefresh = KeychainTokenStorage(service: service, account: "refresh_token")
+        oldAccess.save("access")
+        oldRefresh.save("refresh")
+
+        do {
+            let storage = KeychainExtendedTokenStorage(service: service)
+            #expect(storage.currentToken == "access")
+            #expect(storage.refreshToken == "refresh")
+        }
+
+        #expect(oldAccess.currentToken == nil)
+        #expect(oldRefresh.currentToken == nil)
+        // The first instance and its cache are gone, so this reads the Keychain.
+        let relaunched = KeychainExtendedTokenStorage(service: service)
+        defer { relaunched.clearAll() }
+        #expect(relaunched.currentToken == "access")
+        #expect(relaunched.refreshToken == "refresh")
     }
 
     @Test("The default service is the app's bundle identifier")

@@ -35,17 +35,30 @@ public final class AuthState: ObservableObject {
 
     // MARK: - Public Methods
 
-    /// Called when login succeeds - saves the token and updates the auth state.
+    /// Called when login succeeds, for servers that only issue an access token. If yours also
+    /// issues a refresh token, use `onLoginSuccess(tokens:user:)`.
     ///
-    /// If the storage can't save the token, nobody is signed in: `isLoggedIn` is `false`, and the
-    /// previous session, if there was one, ends with a `.loggedOut` event. Check `isLoggedIn`
-    /// after calling this to tell the user that signing in failed.
+    /// Check `isLoggedIn` after calling this to tell the user that signing in failed.
     public func onLoginSuccess<User: Sendable>(token: String, user: User? = nil) {
+        onLoginSuccess(tokens: TokenPair(accessToken: token), user: user)
+    }
+
+    /// Called when login succeeds - saves the tokens and updates the auth state.
+    ///
+    /// The refresh token is saved if the registered `TokenStorage` is an `ExtendedTokenStorage`,
+    /// such as `KeychainExtendedTokenStorage`. A refresh token from the previous session is
+    /// never kept.
+    ///
+    /// If the storage can't save the tokens, nobody is signed in: `isLoggedIn` is `false`, and the
+    /// previous session, if there was one, ends with a `.loggedOut` event.
+    /// - Returns: Whether the user is signed in.
+    @discardableResult
+    public func onLoginSuccess(tokens: TokenPair, user: (any Sendable)? = nil) -> Bool {
         if let storage = tokenStorage {
             // A new login starts a new session: a token refresh still running for the previous
             // one must not overwrite this token.
             RefreshTokenInterceptor.endSession(for: storage)
-            guard storage.save(token) else {
+            guard storage.startSession(with: tokens) else {
                 // Don't leave the previous user's token behind: requests would still be sent as
                 // them, and `checkAuthStatus()` would sign them back in.
                 let endsSession = isLoggedIn
@@ -53,12 +66,13 @@ public final class AuthState: ObservableObject {
                 if endsSession {
                     authSubject.send(.loggedOut)
                 }
-                return
+                return false
             }
         }
         isLoggedIn = true
         currentUser = user
         authSubject.send(.loggedIn)
+        return true
     }
 
     /// Called when logout - clears auth state
@@ -80,24 +94,22 @@ public final class AuthState: ObservableObject {
     /// Leaves nothing from this user for the next one: tokens (including a refresh token),
     /// cached view models and the user.
     private func clearSession() {
-        let storage = tokenStorage
-        if let storage {
+        if let storage = tokenStorage {
             // Stop any token refresh first, so it can't save new tokens after they're cleared.
             RefreshTokenInterceptor.endSession(for: storage)
-        }
-        if let extendedStorage = storage as? ExtendedTokenStorage {
-            extendedStorage.clearAll()
-        } else {
-            storage?.clear()
+            storage.endSession()
         }
         isLoggedIn = false
         currentUser = nil
         DI.shared.clearViewModels()
     }
 
-    /// Check current auth status
+    /// Check current auth status. Reads the Keychain again rather than using cached tokens, so it
+    /// notices a change made by another process, such as an app extension.
     public func checkAuthStatus() {
-        isLoggedIn = tokenStorage?.currentToken != nil
+        let storage = tokenStorage
+        (storage as? CachingTokenStorage)?.reload()
+        isLoggedIn = storage?.currentToken != nil
     }
 
     // MARK: - Reset for Testing
@@ -136,9 +148,15 @@ public extension AuthAwareViewModel {
 @MainActor
 open class AuthLoginViewModel<Request: Encodable, Response: HTTPResponseDecodable>: GenericMutationViewModel<Request, Response> {
 
-    /// Override to extract token from response
+    /// Override to extract the access token, if the server issues no refresh token.
     open func extractToken(from response: Response) -> String? {
         return nil
+    }
+
+    /// Override to extract the access and refresh tokens. By default, returns the access token
+    /// from `extractToken(from:)`.
+    open func extractTokens(from response: Response) -> TokenPair? {
+        extractToken(from: response).map { TokenPair(accessToken: $0) }
     }
 
     /// Override to extract user from response
@@ -146,9 +164,11 @@ open class AuthLoginViewModel<Request: Encodable, Response: HTTPResponseDecodabl
         return nil
     }
 
+    /// Signs in with the extracted tokens. If they can't be saved, the mutation fails.
     open override func onSuccess(_ response: Response) async {
-        if let token = extractToken(from: response) {
-            AuthState.shared.onLoginSuccess(token: token, user: extractUser(from: response))
+        if let tokens = extractTokens(from: response),
+           !AuthState.shared.onLoginSuccess(tokens: tokens, user: extractUser(from: response)) {
+            failLogin()
         }
     }
 }
