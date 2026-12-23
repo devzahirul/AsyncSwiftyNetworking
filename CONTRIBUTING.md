@@ -12,7 +12,7 @@ releases work.
 
 ## Building and testing
 
-Requirements: Xcode 16 or later (Swift 5.9+ tools). The package supports iOS 15, macOS 12,
+Requirements: Xcode 16.0 or later. The package supports iOS 15, macOS 12,
 tvOS 15, watchOS 8 and visionOS 1.
 
 ```bash
@@ -108,12 +108,12 @@ CI runs on pull requests and on pushes to `main`. A push to another branch runs 
 
 | Job | Where |
 |---|---|
-| SwiftPM build and tests, and the coverage gate | macOS |
-| Public API compared with the base branch (pull requests only) | macOS |
-| Tests with Thread Sanitizer | macOS |
-| Builds for iOS, tvOS, watchOS and visionOS | macOS, one job |
-| Tests on the iOS Simulator, in a host app so Keychain tests run | macOS |
-| The example app | macOS |
+| Tests, the coverage gate and the strict-concurrency ratchet | Oldest Xcode |
+| Public API compared with the base branch (pull requests only) | Oldest Xcode |
+| Tests with Thread Sanitizer | Newest Xcode |
+| Builds for iOS, tvOS, watchOS and visionOS | Newest Xcode, one job |
+| Tests on the iOS Simulator, in a host app so Keychain tests run | Newest Xcode |
+| The example app | Newest Xcode |
 | SwiftLint (official image) and actionlint | Linux |
 | Secret scan (gitleaks) of the commits the change adds | Linux |
 
@@ -126,6 +126,33 @@ fixing in the code.
 
 The workflows pin every action to a full commit SHA, with the version in a comment. Dependabot
 proposes updates weekly; review them like any other change.
+
+### Xcode versions
+
+Every macOS job selects an exact Xcode, because the images' defaults change without notice:
+
+| Xcode | Runner | Used by |
+|---|---|---|
+| 16.0 | `macos-15` | The oldest supported: CI, CodeQL and release checks. iOS Simulator tests nightly |
+| 26.6 | `macos-26` | Nightly |
+| 27.2 | `xcode-27` | The newest release: CI |
+
+The suite runs on the oldest and newest Xcode for every pull request, and `nightly.yml` covers the
+rest: GitHub runs at most five macOS jobs at a time, and CI already uses them. To try another
+combination, run **Actions → Nightly → Run workflow**.
+
+The manifest asks for Swift 5.9 tools, but no runner image has Xcode 15 any more, so CI can't test
+it, and the tests need the Swift Testing framework that came with Xcode 16.
+
+To move to a new Xcode:
+
+1. Find the exact version in the [runner images' lists](https://github.com/actions/runner-images).
+   Use a release, not a beta or release candidate.
+2. Change the job's name, `runs-on` and `version`, and this table. `test_toolchains.py` fails if
+   they disagree.
+3. Moving the oldest version drops support for the one before it: say so in the changelog. The
+   strict-concurrency counts depend on the compiler, so check that a new count comes from the
+   compiler and not from the code.
 
 ### Security scanning
 

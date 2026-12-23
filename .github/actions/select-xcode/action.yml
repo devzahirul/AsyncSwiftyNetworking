@@ -1,0 +1,32 @@
+name: Select Xcode
+description: Selects an exact Xcode version, and records the toolchain in the job summary.
+
+inputs:
+  version:
+    description: The version as it's spelled in /Applications/Xcode_<version>.app, such as 16.0.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        app="/Applications/Xcode_$VERSION.app"
+        if [ ! -d "$app" ]; then
+          installed=$(ls -d /Applications/Xcode_*.app | tr '\n' ' ')
+          echo "::error::Xcode $VERSION isn't on this runner image. Installed: $installed. See 'Xcode versions' in CONTRIBUTING.md."
+          exit 1
+        fi
+        sudo xcode-select -s "$app"
+        xcodebuild -version
+        swift --version
+        {
+          echo "### Toolchain"
+          echo '```'
+          sw_vers -productVersion | sed 's/^/macOS /'
+          xcodebuild -version
+          swift --version 2>&1
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"

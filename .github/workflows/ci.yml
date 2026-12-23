@@ -79,18 +79,22 @@ jobs:
           echo "example=$example_app" >> "$GITHUB_OUTPUT"
           echo "swift=$swift example=$example_app"
 
+  # The suite runs on the oldest and the newest supported Xcode (#68): `spm` on the oldest and
+  # `thread-sanitizer` on the newest, so testing both takes no extra macOS runner. nightly.yml
+  # tests more combinations. "Xcode versions" in CONTRIBUTING.md explains how to change them;
+  # test_toolchains.py checks that names, runners and versions agree.
+
   spm:
-    name: SwiftPM build & test (macOS)
+    name: Test (Xcode 16.0, macOS 15)
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          swift --version
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "16.0"
 
       # Atomic coverage counters: tests run in parallel, and LLVM's default counters drop
       # increments when threads race. A line's count is often derived by subtracting other
@@ -113,6 +117,7 @@ jobs:
       # Strict-concurrency ratchet (#69): a library-only build with complete checking. In
       # Swift 5 mode its diagnostics are warnings; the ratchet fails if a file gains any that
       # would be errors in Swift 6 mode, and asks for the baseline to be lowered when one goes.
+      # The count depends on the compiler: newer ones accept more code, so this job's is strictest.
       - name: Strict-concurrency ratchet
         if: ${{ !cancelled() }}
         run: |
@@ -138,7 +143,7 @@ jobs:
     # It runs after the SwiftPM job and takes over its runner, so a run still needs at most five
     # macOS runners at once. It runs whether or not the tests passed: an API break often comes
     # with failing tests, and this check says what broke.
-    name: Public API compatibility (macOS)
+    name: Public API compatibility (Xcode 16.0, macOS 15)
     needs: [changes, spm]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.swift == 'true' }}
     runs-on: macos-15
@@ -147,6 +152,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "16.0"
 
       - name: Compare the public API with the base branch
         env:
@@ -177,29 +185,34 @@ jobs:
           exit "$status"
 
   thread-sanitizer:
-    name: Tests with Thread Sanitizer (macOS)
+    name: Test with Thread Sanitizer (Xcode 27.2, macOS 27)
     needs: changes
     if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "27.2"
       - name: Test with Thread Sanitizer
         run: swift test --sanitize=thread
 
   platforms:
     # One job builds every platform in turn. Each build takes 1–2 minutes, so four jobs
     # spent more time waiting for one of the 5 macOS runners than building.
-    name: Build (iOS, tvOS, watchOS, visionOS Simulators)
+    name: Build for iOS, tvOS, watchOS and visionOS (Xcode 27.2, macOS 27)
     needs: changes
     if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "27.2"
       - name: Show schemes and SDKs
         run: |
-          xcodebuild -version
           xcodebuild -list
           xcodebuild -showsdks
 
@@ -224,57 +237,29 @@ jobs:
           fi
 
   ios-tests:
-    # Runs the suite inside a small host app (Tests/iOSTestHost) so tests get app
-    # entitlements; a bare SwiftPM test bundle can't use the Keychain on the simulator.
-    name: Test (iOS Simulator, app-hosted)
+    name: Test on iOS Simulator (Xcode 27.2, macOS 27)
     needs: changes
     if: needs.changes.outputs.swift == 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate the test host project
-        working-directory: Tests/iOSTestHost
-        run: xcodegen generate
-
-      - name: Pick an iPhone simulator
-        id: simulator
-        run: |
-          UDID=$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          phones = [(runtime, d) for runtime, ds in devices.items() if ".iOS-" in runtime
-                    for d in ds if d["name"].startswith("iPhone")]
-          if not phones:
-              sys.exit("No available iPhone simulator")
-          runtime, device = sorted(phones, key=lambda p: p[0])[-1]
-          print(device["udid"])
-          print("Using %s (%s)" % (device["name"], runtime), file=sys.stderr)
-          ')
-          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-
-      # Booting the simulator early, to overlap it with the build, was measured slower (#73):
-      # xcodebuild waited about 3 minutes for the booting simulator before compiling, and the
-      # compile itself slowed. One `xcodebuild test` builds first and boots after.
-      - name: Test
-        run: |
-          set -o pipefail
-          xcodebuild test \
-            -project Tests/iOSTestHost/iOSTestHost.xcodeproj \
-            -scheme iOSTestHost \
-            -destination "id=${{ steps.simulator.outputs.udid }}"
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "27.2"
+      - uses: ./.github/actions/ios-tests
 
   example-app:
-    name: Build example app (iOS Simulator)
+    name: Build example app (Xcode 27.2, macOS 27)
     needs: changes
     if: needs.changes.outputs.example == 'true'
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "27.2"
       - name: Show schemes
         working-directory: Examples/SwiftUIExample
         run: xcodebuild -list -project SwiftUIExample.xcodeproj

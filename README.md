@@ -63,7 +63,7 @@ dependencies: [
 
 Then add `"AsyncSwiftyNetworking"` to your target's dependencies. In Xcode, choose **File › Add Package Dependencies…** and paste the URL.
 
-**Requirements:** Swift 5.9+, iOS 15, macOS 12, tvOS 15, watchOS 8 or visionOS 1.
+**Requirements:** Swift 5.9+, iOS 15, macOS 12, tvOS 15, watchOS 8 or visionOS 1. Tested on Xcode 16.0, 26.6 and 27.2.
 
 ## Quick start
 

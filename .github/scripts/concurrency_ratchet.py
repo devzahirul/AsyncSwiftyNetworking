@@ -22,22 +22,33 @@ import sys
 
 SOURCE_PREFIX = "Sources/AsyncSwiftyNetworking/"
 SWIFT6_MARKER = "this is an error in the Swift 6 language mode"
+# Colours, and links around diagnostic names: Swift 6.4 writes them even when the output is a file.
+TERMINAL_CODES = re.compile(r"\x1b\[[0-9;]*m|\x1b\]8;.*?(?:\x1b\\|\x07)")
 DIAGNOSTIC = re.compile(r"^(?P<path>/\S+?\.swift):(?P<line>\d+):(?P<column>\d+): (?:warning|error): (?P<message>.*)$")
 
 
 def read_diagnostics(log):
-    """{relative path: sorted unique (line, column, message)} for Swift 6 blockers in Sources."""
+    """{relative path: sorted unique (line, column, message)} for Swift 6 blockers in Sources.
+
+    Raises ValueError if the log has Swift 6 diagnostics but none in a format this can read:
+    counting those as zero would ask for the baseline to be cleared.
+    """
     found = collections.defaultdict(set)
+    readable = False
+    log = TERMINAL_CODES.sub("", log)
     for raw in log.splitlines():
         match = DIAGNOSTIC.match(raw.strip())
         if not match or SWIFT6_MARKER not in match.group("message"):
             continue
+        readable = True
         path = match.group("path")
         index = path.find(SOURCE_PREFIX)
         if index < 0:
             continue
         relative = path[index + len(SOURCE_PREFIX):]
         found[relative].add((int(match.group("line")), int(match.group("column")), match.group("message")))
+    if SWIFT6_MARKER in log and not readable:
+        raise ValueError("The log has Swift 6 diagnostics in a format this script can't read; update DIAGNOSTIC.")
     return {path: sorted(items) for path, items in found.items()}
 
 

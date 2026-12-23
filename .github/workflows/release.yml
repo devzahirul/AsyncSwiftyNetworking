@@ -116,6 +116,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "16.0"
+
       - name: Work out the versions
         id: versions
         env:
