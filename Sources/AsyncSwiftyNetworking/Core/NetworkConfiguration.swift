@@ -158,8 +158,13 @@ public extension RetryPolicy {
     /// header, which lets the server recognise the repeat.
     static func isSafeToRetry(_ request: URLRequest) -> Bool {
         let method = (request.httpMethod ?? "GET").uppercased()
-        return idempotentMethods.contains(method)
-            || request.value(forHTTPHeaderField: "Idempotency-Key") != nil
+        if idempotentMethods.contains(method) {
+            return true
+        }
+        guard let key = request.value(forHTTPHeaderField: "Idempotency-Key") else {
+            return false
+        }
+        return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Parses a `Retry-After` header: either a number of seconds or an HTTP date.

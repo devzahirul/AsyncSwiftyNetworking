@@ -58,6 +58,12 @@ struct RetrySafetyTests {
         #expect(await attempts(for: RequestBuilder.post("/orders").header("Idempotency-Key", "abc-123")) == 3)
     }
 
+    @Test("Blank Idempotency-Key headers do not make POST or PATCH retryable", arguments: ["", "   "])
+    func blankIdempotencyKeyIsNotRetried(key: String) async {
+        #expect(await attempts(for: RequestBuilder.post("/orders").header("Idempotency-Key", key)) == 1)
+        #expect(await attempts(for: RequestBuilder.patch("/orders/1").header("Idempotency-Key", key)) == 1)
+    }
+
     // MARK: - How long it waits
 
     @Test("A 429 is retried after its Retry-After time")

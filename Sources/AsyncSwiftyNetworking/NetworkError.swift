@@ -67,7 +67,7 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
     // MARK: - LocalizedError
 
     public var errorDescription: String? {
-        return description
+        return localizedDescription
     }
 
     // MARK: - CustomStringConvertible

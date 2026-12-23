@@ -123,6 +123,32 @@ struct KeychainReadFailureTests {
         #expect(storage.currentToken == nil)
         #expect(seen.value == "TEAMID.com.example.shared")
     }
+
+    @Test("save retries update once when add hits errSecDuplicateItem")
+    func saveRetriesAfterDuplicateItemRace() {
+        let storage = makeStorage()
+        let updates = LockedBox<Int>()
+        updates.set(0)
+        storage.updateItem = { _, _ in
+            let count = (updates.value ?? 0) + 1
+            updates.set(count)
+            return count == 1 ? errSecItemNotFound : errSecSuccess
+        }
+        storage.addItem = { _, _ in errSecDuplicateItem }
+
+        #expect(storage.save("raced-token"))
+        #expect(updates.value == 2)
+        #expect(storage.lastFailureStatus == nil)
+    }
+
+    @Test("save returns false and records status when the Keychain rejects the write")
+    func saveFailureRecordsStatus() {
+        let storage = makeStorage()
+        storage.updateItem = { _, _ in errSecInteractionNotAllowed }
+
+        #expect(!storage.save("token"))
+        #expect(storage.lastFailureStatus == errSecInteractionNotAllowed)
+    }
 }
 
 /// Tests for `KeychainExtendedTokenStorage`, which keeps the access and refresh tokens as two

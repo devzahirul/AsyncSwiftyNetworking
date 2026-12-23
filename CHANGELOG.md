@@ -7,6 +7,24 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- `NetworkError.errorDescription` now returns `localizedDescription` instead of the debug-prefixed
+  `description`, so catching `Error` and `NetworkError` produce the same message.
+- `NetworkErrorView(error:onRetry:)` showed a "Sign In" or "Contact Support" button that only
+  retried. Its button now says "Try Again", and the icon matches the kind of error.
+- `RetryPolicy.isSafeToRetry` rejects empty or whitespace-only `Idempotency-Key` headers instead
+  of treating them as safe to retry.
+- `URLSessionNetworkClient.withAuth` fails closed (allows no hosts) when `baseURL` is malformed
+  or has no host, instead of widening `allowedHosts` to all HTTPS hosts.
+- `KeychainTokenStorage.save(_:)` retries `SecItemUpdate` once if `SecItemAdd` returns
+  `errSecDuplicateItem` due to a concurrent writer.
+- `AuthState.onLoginSuccess` marked the user logged in even if the token couldn't be saved, and
+  requests kept using the previous user's token. Now nobody is signed in: the previous session's
+  tokens and cached view models are cleared, and `.loggedOut` is sent if someone was logged in.
+- `UserDefaultsTokenStorage.save(_:)` no longer calls deprecated `UserDefaults.synchronize()`.
+- `DI.viewModel(_:factory:)` keys cached ViewModels by type identity (`ObjectIdentifier`), keeping
+  same-named types in different modules separate while preserving name-based
+  `clearViewModel(key:)` and `clearViewModels(withPrefix:)`. A view model cached by type is no
+  longer returned for a custom key that equals the type's name, or the other way round.
 - `requestResult` reported a cancelled call as `.failure(.underlying("… CancellationError …"))`,
   so screens showed an error when the user navigated away. It now returns `.failure(.cancelled)`.
   (#64)
@@ -36,6 +54,14 @@ All notable changes to this project are documented here. The format follows
   gains no designated initializer. Found by the new API check. (#71)
 
 ### Added
+- `PrivacyInfo.xcprivacy` bundled with the package declaring `UserDefaults` API usage (`CA92.1`).
+- `NetworkErrorView.init(error:onAction:)` for handling all `RecoveryAction` cases, and an
+  `onAction:` parameter on `NetworkDataView` and `NetworkListDataView` for handling "Sign In" and
+  "Contact Support" in their error state.
+- `URLSessionNetworkClient.withAuth(..., configuration:, session:)` overload accepting a custom
+  `NetworkConfiguration`.
+- `DI.clearViewModel(_:)` for clearing a cached ViewModel by exact type identity.
+- `DIError` now conforms to `LocalizedError`.
 - `DI.resolveOrThrow(_:)` and `DIError`: a missing registration or a dependency cycle can be
   handled instead of stopping the app. `register(_:factory:)` accepts throwing factories, so a
   factory can resolve its dependencies with `resolveOrThrow`. (#90)

@@ -375,7 +375,7 @@ struct ProfileView: View {
 }
 ```
 
-- **`NetworkDataView` / `NetworkListDataView`** show the loading, error (with retry) and content states.
+- **`NetworkDataView` / `NetworkListDataView`** show the loading, error (with retry) and content states. Pass `onAction:` to also handle "Sign In" and "Contact Support".
 - **Cancellation:** when a view disappears mid-load, the request is cancelled quietly, with no error and no stuck spinner.
 - **`@HiltViewModel`** re-renders the view when the view model changes. The view model is cached by type until logout.
 - **`GenericMutationService` / `GenericMutationViewModel`** handle POST, PUT and DELETE. `execute(_:)` returns that call's result.

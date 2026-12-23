@@ -96,9 +96,13 @@ struct DIResolutionErrorTests {
 
     @Test("Errors explain what to do")
     func descriptions() {
-        #expect(DIError.notRegistered(type: "Leaf").description
+        let notRegistered = DIError.notRegistered(type: "Leaf")
+        let cycle = DIError.circularDependency(path: ["A", "B", "A"])
+        #expect(notRegistered.description
             == "Leaf isn't registered in the DI container. Register it in DI.configure { ... } first.")
-        #expect(DIError.circularDependency(path: ["A", "B", "A"]).description
+        #expect(cycle.description
             == "Circular dependency in the DI container: A -> B -> A")
+        #expect(notRegistered.errorDescription == notRegistered.description)
+        #expect(cycle.errorDescription == cycle.description)
     }
 }

@@ -35,13 +35,26 @@ public final class AuthState: ObservableObject {
 
     // MARK: - Public Methods
 
-    /// Called when login succeeds - updates auth state
+    /// Called when login succeeds - saves the token and updates the auth state.
+    ///
+    /// If the storage can't save the token, nobody is signed in: `isLoggedIn` is `false`, and the
+    /// previous session, if there was one, ends with a `.loggedOut` event. Check `isLoggedIn`
+    /// after calling this to tell the user that signing in failed.
     public func onLoginSuccess<User: Sendable>(token: String, user: User? = nil) {
         if let storage = tokenStorage {
             // A new login starts a new session: a token refresh still running for the previous
             // one must not overwrite this token.
             RefreshTokenInterceptor.endSession(for: storage)
-            storage.save(token)
+            guard storage.save(token) else {
+                // Don't leave the previous user's token behind: requests would still be sent as
+                // them, and `checkAuthStatus()` would sign them back in.
+                let endsSession = isLoggedIn
+                clearSession()
+                if endsSession {
+                    authSubject.send(.loggedOut)
+                }
+                return
+            }
         }
         isLoggedIn = true
         currentUser = user
@@ -58,9 +71,15 @@ public final class AuthState: ObservableObject {
         endSession(with: .sessionExpired)
     }
 
-    /// Ends the session the same way whatever the reason, so nothing from this user survives
-    /// for the next one: tokens (including a refresh token), cached view models and the user.
+    /// Ends the session the same way whatever the reason, and announces it.
     private func endSession(with event: AuthEvent) {
+        clearSession()
+        authSubject.send(event)
+    }
+
+    /// Leaves nothing from this user for the next one: tokens (including a refresh token),
+    /// cached view models and the user.
+    private func clearSession() {
         let storage = tokenStorage
         if let storage {
             // Stop any token refresh first, so it can't save new tokens after they're cleared.
@@ -74,7 +93,6 @@ public final class AuthState: ObservableObject {
         isLoggedIn = false
         currentUser = nil
         DI.shared.clearViewModels()
-        authSubject.send(event)
     }
 
     /// Check current auth status

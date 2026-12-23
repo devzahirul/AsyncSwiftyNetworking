@@ -9,11 +9,21 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - Storage
 
+    private enum ViewModelKey: Hashable {
+        case type(ObjectIdentifier)
+        case string(String)
+    }
+
+    private struct ViewModelEntry {
+        let instance: AnyObject
+        let name: String
+    }
+
     // Keyed by the type itself, not its name: two types can share a name, such as `Profile`
     // in two modules (#98).
     private var factories: [ObjectIdentifier: () throws -> Any] = [:]
     private var singletons: [ObjectIdentifier: Any] = [:]
-    private var viewModels: [String: AnyObject] = [:]
+    private var viewModels: [ViewModelKey: ViewModelEntry] = [:]
     private let lock = NSLock()
 
     // MARK: - Configuration
@@ -152,19 +162,19 @@ public final class DI: @unchecked Sendable {
 
     // MARK: - ViewModel Store
 
-    /// Get or create a ViewModel by type (cached)
+    /// Get or create a ViewModel by type (cached by type identity so same-named types stay apart)
     public func viewModel<VM: ObservableObject>(_ type: VM.Type, factory: () -> VM) -> VM {
-        cachedViewModel(forKey: String(describing: type), factory: factory)
+        cachedViewModel(forKey: .type(ObjectIdentifier(type)), name: name(of: type), factory: factory)
     }
 
     /// Get or create a ViewModel by custom key (cached)
     public func viewModel<VM: ObservableObject>(key: String, factory: () -> VM) -> VM {
-        cachedViewModel(forKey: key, factory: factory)
+        cachedViewModel(forKey: .string(key), name: key, factory: factory)
     }
 
-    private func cachedViewModel<VM: ObservableObject>(forKey key: String, factory: () -> VM) -> VM {
+    private func cachedViewModel<VM: ObservableObject>(forKey key: ViewModelKey, name: String, factory: () -> VM) -> VM {
         lock.lock()
-        if let existing = viewModels[key] as? VM {
+        if let existing = viewModels[key]?.instance as? VM {
             lock.unlock()
             return existing
         }
@@ -173,7 +183,7 @@ public final class DI: @unchecked Sendable {
         // Create outside the lock so the factory can resolve its dependencies.
         let created: VM
         do {
-            created = try withCycleCheck(ResolutionFrame(id: AnyHashable("viewModel:" + key), name: "viewModel:" + key)) {
+            created = try withCycleCheck(ResolutionFrame(id: AnyHashable(key), name: "viewModel:" + name)) {
                 factory()
             }
         } catch {
@@ -183,10 +193,10 @@ public final class DI: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         // Another thread may have stored one while this one was being created.
-        if let existing = viewModels[key] as? VM {
+        if let existing = viewModels[key]?.instance as? VM {
             return existing
         }
-        viewModels[key] = created
+        viewModels[key] = ViewModelEntry(instance: created, name: name)
         return created
     }
 
@@ -197,19 +207,26 @@ public final class DI: @unchecked Sendable {
         viewModels.removeAll()
     }
 
-    /// Clear a specific ViewModel by key
+    /// Clear a cached ViewModel by exact type identity.
+    public func clearViewModel<VM: ObservableObject>(_ type: VM.Type) {
+        lock.lock()
+        defer { lock.unlock() }
+        viewModels.removeValue(forKey: .type(ObjectIdentifier(type)))
+    }
+
+    /// Clear cached ViewModels matching a key or bare type name.
     public func clearViewModel(key: String) {
         lock.lock()
         defer { lock.unlock() }
-        viewModels.removeValue(forKey: key)
+        viewModels = viewModels.filter { $0.value.name != key }
     }
 
     /// Clear ViewModels matching a prefix (useful for navigation cleanup)
-    /// - Parameter prefix: Only ViewModels with keys starting with this prefix will be removed
+    /// - Parameter prefix: Only ViewModels with keys or type names starting with this prefix will be removed
     public func clearViewModels(withPrefix prefix: String) {
         lock.lock()
         defer { lock.unlock() }
-        viewModels = viewModels.filter { !$0.key.hasPrefix(prefix) }
+        viewModels = viewModels.filter { !$0.value.name.hasPrefix(prefix) }
     }
 
     // MARK: - Reset (for testing)
@@ -260,11 +277,15 @@ public final class DI: @unchecked Sendable {
 // MARK: - DIError
 
 /// Why the DI container couldn't resolve a dependency.
-public enum DIError: Error, Equatable, Sendable, CustomStringConvertible {
+public enum DIError: Error, Equatable, Sendable, LocalizedError, CustomStringConvertible {
     /// Nothing is registered for this type.
     case notRegistered(type: String)
     /// Resolving a type needed itself, along this path of types.
     case circularDependency(path: [String])
+
+    public var errorDescription: String? {
+        description
+    }
 
     public var description: String {
         switch self {
