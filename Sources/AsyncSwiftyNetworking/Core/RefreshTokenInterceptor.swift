@@ -84,15 +84,16 @@ public struct TokenPair: Sendable, Equatable {
 /// Usage:
 /// ```swift
 /// let refreshInterceptor = RefreshTokenInterceptor(
-///     tokenStorage: KeychainTokenStorage(),
+///     tokenStorage: KeychainExtendedTokenStorage(),
 ///     refreshHandler: MyTokenRefreshHandler()
 /// )
 /// let client = URLSessionNetworkClient(
-///     requestInterceptors: [AuthInterceptor(), refreshInterceptor],
+///     requestInterceptors: [refreshInterceptor],
 ///     responseInterceptors: [refreshInterceptor]
 /// )
 /// ```
-/// Put it after `AuthInterceptor` in the request interceptors, so the token it attaches wins.
+/// It attaches the token itself, so you don't need an `AuthInterceptor` as well. If you use both,
+/// put this one last, so the token it attaches wins.
 public final class RefreshTokenInterceptor: RequestInterceptor, ResponseInterceptor, @unchecked Sendable {
 
     // MARK: - Properties
@@ -327,53 +328,4 @@ public protocol ExtendedTokenStorage: TokenStorage {
 
     /// Clears all tokens.
     func clearAll()
-}
-
-// MARK: - Keychain Extended Token Storage
-
-/// Extended keychain storage that stores both access and refresh tokens.
-public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, @unchecked Sendable {
-
-    private let accessTokenStorage: KeychainTokenStorage
-    private let refreshTokenStorage: KeychainTokenStorage
-
-    public init(
-        service: String = Bundle.main.bundleIdentifier ?? "com.app.auth",
-        accessTokenAccount: String = "access_token",
-        refreshTokenAccount: String = "refresh_token"
-    ) {
-        self.accessTokenStorage = KeychainTokenStorage(service: service, account: accessTokenAccount)
-        self.refreshTokenStorage = KeychainTokenStorage(service: service, account: refreshTokenAccount)
-    }
-
-    public var currentToken: String? {
-        accessTokenStorage.currentToken
-    }
-
-    public var refreshToken: String? {
-        refreshTokenStorage.currentToken
-    }
-
-    @discardableResult
-    public func save(_ token: String) -> Bool {
-        accessTokenStorage.save(token)
-    }
-
-    @discardableResult
-    public func save(accessToken: String, refreshToken: String) -> Bool {
-        let accessSaved = accessTokenStorage.save(accessToken)
-        let refreshSaved = refreshTokenStorage.save(refreshToken)
-        return accessSaved && refreshSaved
-    }
-
-    /// Clears the access token only, as `TokenStorage.clear()` requires.
-    /// Use `clearAll()` to end a session.
-    public func clear() {
-        accessTokenStorage.clear()
-    }
-
-    public func clearAll() {
-        accessTokenStorage.clear()
-        refreshTokenStorage.clear()
-    }
 }

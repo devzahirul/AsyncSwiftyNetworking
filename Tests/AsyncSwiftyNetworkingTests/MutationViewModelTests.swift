@@ -129,6 +129,50 @@ final class MutationViewModelTests: XCTestCase {
         XCTAssertEqual(storage.savedTokens, ["token-1"])
     }
 
+    private final class PairSignIn: LoginMutationViewModel<Credentials, TestUserResponse> {
+        override func extractTokens(from response: TestUserResponse) -> TokenPair? {
+            TokenPair(accessToken: "access-\(response.id)", refreshToken: "refresh-\(response.id)")
+        }
+    }
+
+    private func signInWithPair(into storage: TokenStorage) async -> PairSignIn {
+        DI.shared.reset()
+        defer { DI.shared.reset() }
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        let client = URLSessionNetworkClient(session: ScriptedSession(statuses: [200, 200]), baseURL: "https://api.test.com")
+        let viewModel = PairSignIn(service: GenericMutationService(.post, "/login", client: client))
+        await viewModel.execute(Credentials(password: "x"))
+        return viewModel
+    }
+
+    func testLoginViewModelSavesTheRefreshToken() async {
+        let storage = MemoryTokenStorage(accessToken: "old", refreshToken: "old-refresh")
+
+        let viewModel = await signInWithPair(into: storage)
+
+        XCTAssertTrue(viewModel.isSuccess)
+        XCTAssertEqual(storage.currentToken, "access-1")
+        XCTAssertEqual(storage.refreshToken, "refresh-1")
+    }
+
+    func testLoginViewModelFailsAndSignsOutWhenTheTokensCannotBeSaved() async {
+        let storage = MemoryTokenStorage(accessToken: "old", refreshToken: "old-refresh")
+        storage.failSaves = true
+
+        let viewModel = await signInWithPair(into: storage)
+
+        XCTAssertFalse(viewModel.isSuccess)
+        XCTAssertNil(viewModel.response)
+        XCTAssertNotNil(viewModel.error)
+        XCTAssertNil(storage.currentToken, "requests must not go out as the previous user")
+        XCTAssertNil(storage.refreshToken)
+
+        storage.failSaves = false
+        let retry = await viewModel.execute(Credentials(password: "x"))
+        guard case .success? = retry else { return XCTFail("the earlier failure must not stick") }
+        XCTAssertEqual(storage.refreshToken, "refresh-1")
+    }
+
     func testLoginViewModelWithoutATokenSavesNothing() async {
         DI.shared.reset()
         defer { DI.shared.reset() }

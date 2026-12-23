@@ -31,49 +31,6 @@ struct SessionSnapshot: Equatable, Sendable {
     }
 }
 
-// MARK: - Refresh Coordinator Registry
-
-/// Hands out one `RefreshCoordinator` per token storage instance.
-/// Entries hold the storage weakly and are dropped once it is deallocated.
-final class RefreshCoordinatorRegistry: @unchecked Sendable {
-    static let shared = RefreshCoordinatorRegistry()
-
-    private final class Entry {
-        weak var storage: AnyObject?
-        let coordinator: RefreshCoordinator
-        init(storage: AnyObject, coordinator: RefreshCoordinator) {
-            self.storage = storage
-            self.coordinator = coordinator
-        }
-    }
-
-    private let lock = NSLock()
-    private var entries: [ObjectIdentifier: Entry] = [:]
-
-    func coordinator(for storage: TokenStorage) -> RefreshCoordinator {
-        lock.lock()
-        defer { lock.unlock() }
-        entries = entries.filter { $0.value.storage != nil }
-        let key = ObjectIdentifier(storage)
-        if let entry = entries[key], entry.storage === storage {
-            return entry.coordinator
-        }
-        let coordinator = RefreshCoordinator()
-        entries[key] = Entry(storage: storage, coordinator: coordinator)
-        return coordinator
-    }
-
-    /// The coordinator for `storage`, if an interceptor has created one.
-    func existingCoordinator(for storage: TokenStorage) -> RefreshCoordinator? {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let entry = entries[ObjectIdentifier(storage)], entry.storage === storage else {
-            return nil
-        }
-        return entry.coordinator
-    }
-}
-
 // MARK: - Refresh Coordinator
 
 /// Coordinates token refreshes for one token storage, across every interceptor and client
@@ -201,51 +158,65 @@ final class RefreshCoordinator: @unchecked Sendable {
         storage: TokenStorage,
         handler: TokenRefreshHandler
     ) async -> Resolution {
-        let stored = SessionSnapshot(of: storage)
-        switch decide(sentToken: sentToken, session: session, stored: stored, storage: storage, handler: handler) {
-        case .resolved(let resolution):
-            return resolution
-        case .wait(let refresh):
-            return await refresh.value
+        let request = UnauthorizedRequest(sentToken: sentToken, session: session, storage: storage, handler: handler)
+        let caching = storage as? CachingTokenStorage
+        var mayBeStale = caching != nil
+        while true {
+            switch decide(request, stored: SessionSnapshot(of: storage), mayBeStale: mayBeStale) {
+            case .resolved(let resolution):
+                return resolution
+            case .wait(let refresh):
+                return await refresh.value
+            case .readAgain:
+                // Another process may have replaced the tokens. Refreshing with a stale refresh
+                // token could end the session, so check first.
+                caching?.reload()
+                mayBeStale = false
+            }
         }
+    }
+
+    /// A request that got a 401.
+    private struct UnauthorizedRequest {
+        let sentToken: SentToken
+        let session: UInt64?
+        let storage: TokenStorage
+        let handler: TokenRefreshHandler
     }
 
     private enum Decision {
         case resolved(Resolution)
         case wait(Task<Resolution, Never>)
+        /// The answer depends on `stored`, which came from a cache.
+        case readAgain
     }
 
-    private func decide(
-        sentToken: SentToken,
-        session: UInt64?,
-        stored: SessionSnapshot,
-        storage: TokenStorage,
-        handler: TokenRefreshHandler
-    ) -> Decision {
+    private func decide(_ request: UnauthorizedRequest, stored: SessionSnapshot, mayBeStale: Bool) -> Decision {
         withLock {
             // The request was sent in a session that has since ended (a logout or a new login).
-            if let session, session != currentSession {
+            if let session = request.session, session != currentSession {
                 return .resolved(.noSession)
             }
             // A refresh for this session is already running: wait for it.
             if let running, running.session == currentSession {
                 return .wait(running.task)
             }
-            if case .known(let sent) = sentToken {
-                // Nothing is stored: the session ended after the request was sent, or never began.
-                guard stored.accessToken != nil else {
-                    return .resolved(.noSession)
-                }
-                // The token was replaced after the request was sent: retry with the current one.
-                if sent != effectiveAccessToken(stored) {
-                    return .resolved(.retry)
-                }
+            // The token was replaced after the request was sent: retry with the current one.
+            if case .known(let sent) = request.sentToken, stored.accessToken != nil, sent != effectiveAccessToken(stored) {
+                return .resolved(.retry)
+            }
+            if mayBeStale {
+                return .readAgain
+            }
+            // Nothing is stored: the session ended after the request was sent, or never began.
+            if case .known = request.sentToken, stored.accessToken == nil {
+                return .resolved(.noSession)
             }
             // These tokens were already rejected: don't send them to the refresh endpoint again.
             if rejected == stored {
                 return .resolved(.sessionExpired)
             }
-            return .wait(startRefresh(replacing: stored, storage: storage, handler: handler))
+            return .wait(startRefresh(replacing: stored, storage: request.storage, handler: request.handler))
         }
     }
 
@@ -318,6 +289,7 @@ final class RefreshCoordinator: @unchecked Sendable {
             guard job.session == currentSession else {
                 return .noSession
             }
+            (job.storage as? CachingTokenStorage)?.reload()
             let now = SessionSnapshot(of: job.storage)
             if now != job.replacing {
                 // Cleared directly, without `endSession()`: the session is over.

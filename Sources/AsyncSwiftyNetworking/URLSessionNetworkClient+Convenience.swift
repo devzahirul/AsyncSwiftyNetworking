@@ -19,7 +19,7 @@ public extension URLSessionNetworkClient {
 
     /// Whether this client has an auth interceptor configured
     var hasAuthInterceptor: Bool {
-        requestInterceptors.contains { $0 is AuthInterceptor }
+        requestInterceptors.contains { $0 is AuthInterceptor || $0 is RefreshTokenInterceptor }
     }
 
     /// Whether this client has a refresh token interceptor configured
@@ -149,14 +149,14 @@ public extension URLSessionNetworkClient {
         } else {
             apiHosts = []
         }
-        let authInterceptor = AuthInterceptor(storage: tokenStorage, allowedHosts: apiHosts)
+        // It also attaches the token, so an `AuthInterceptor` would only read the storage twice (#61).
         let refreshInterceptor = RefreshTokenInterceptor(
             tokenStorage: tokenStorage,
             refreshHandler: refreshHandler,
             allowedHosts: apiHosts
         )
 
-        var requestInterceptors: [RequestInterceptor] = [authInterceptor, refreshInterceptor]
+        var requestInterceptors: [RequestInterceptor] = [refreshInterceptor]
         var responseInterceptors: [ResponseInterceptor] = [refreshInterceptor]
 
         if logging {

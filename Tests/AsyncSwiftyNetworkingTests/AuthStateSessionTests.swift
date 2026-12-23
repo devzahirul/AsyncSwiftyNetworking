@@ -21,6 +21,7 @@ final class AuthStateSessionTests: XCTestCase {
             return true
         }
         @discardableResult func save(accessToken: String, refreshToken: String) -> Bool {
+            guard acceptsNewTokens else { return false }
             currentToken = accessToken
             self.refreshToken = refreshToken
             return true
@@ -173,6 +174,67 @@ final class AuthStateSessionTests: XCTestCase {
         XCTAssertTrue(events.isEmpty)
     }
 
+    // MARK: - Refresh tokens (issue #62)
+
+    func testLoginSavesBothTokens() {
+        defer { resetSharedState() }
+        let storage = makeSession()
+
+        let signedIn = AuthState.shared.onLoginSuccess(tokens: TokenPair(accessToken: "a2", refreshToken: "r2"), user: "B")
+
+        XCTAssertTrue(signedIn)
+        XCTAssertEqual(storage.currentToken, "a2")
+        XCTAssertEqual(storage.refreshToken, "r2")
+        XCTAssertEqual(AuthState.shared.currentUser as? String, "B")
+    }
+
+    func testLoginThatCannotSaveBothTokensReportsFailure() {
+        defer { resetSharedState() }
+        let storage = makeSession()
+        storage.acceptsNewTokens = false
+
+        XCTAssertFalse(AuthState.shared.onLoginSuccess(tokens: TokenPair(accessToken: "a2", refreshToken: "r2")))
+
+        XCTAssertNil(storage.currentToken)
+        XCTAssertNil(storage.refreshToken)
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
+    }
+
+    func testLoginWithoutARefreshTokenDropsThePreviousUsers() {
+        defer { resetSharedState() }
+        let storage = makeSession()
+
+        AuthState.shared.onLoginSuccess(token: "token-b", user: "B")
+
+        XCTAssertEqual(storage.currentToken, "token-b")
+        XCTAssertNil(storage.refreshToken, "a refresh would sign B in as the previous user")
+    }
+
+    func testLoginKeepsARefreshTokenTheAppSavedForIt() {
+        defer { resetSharedState() }
+        let storage = makeSession()
+        storage.save(accessToken: "token-b", refreshToken: "refresh-b")
+
+        AuthState.shared.onLoginSuccess(token: "token-b", user: "B")
+
+        XCTAssertEqual(storage.refreshToken, "refresh-b")
+    }
+
+    func testCheckingTheStatusNoticesALogoutInAnotherProcess() {
+        defer { resetSharedState() }
+        resetSharedState()
+        let item = MemorySecureItem(#"{"accessToken":"access","refreshToken":"refresh"}"#)
+        let storage = KeychainExtendedTokenStorage(item: item)
+        DI.shared.registerSingleton(TokenStorage.self, instance: storage)
+        AuthState.shared.checkAuthStatus()
+        XCTAssertTrue(AuthState.shared.isLoggedIn)
+
+        item.delete()
+        AuthState.shared.checkAuthStatus()
+
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
+    }
+
     // MARK: - Events, plain storage and the login view model (#103)
 
     func testAuthEventsAnnounceEachChange() {
@@ -259,5 +321,41 @@ final class AuthStateSessionTests: XCTestCase {
         XCTAssertNil(storage.currentToken, "the base class extracts no token")
         XCTAssertNil(screen.extractUser(from: TestUserResponse(id: 1, name: "x", email: nil)))
         XCTAssertFalse(AuthState.shared.isLoggedIn)
+    }
+
+    private final class TokenPairSignInScreen: AuthLoginViewModel<Credentials, TestUserResponse> {
+        private(set) var failures: [NetworkError] = []
+        override func extractTokens(from response: TestUserResponse) -> TokenPair? {
+            TokenPair(accessToken: "access-\(response.id)", refreshToken: "refresh-\(response.id)")
+        }
+        override func onFailure(_ error: NetworkError) async { failures.append(error) }
+    }
+
+    func testLoginViewModelSavesTheRefreshToken() async {
+        defer { resetSharedState() }
+        let storage = makeSession()
+
+        _ = await TokenPairSignInScreen(service: loginService()).execute(Credentials(password: "secret"))
+
+        XCTAssertEqual(storage.currentToken, "access-7")
+        XCTAssertEqual(storage.refreshToken, "refresh-7")
+        XCTAssertTrue(AuthState.shared.isLoggedIn)
+    }
+
+    func testLoginViewModelFailsWhenTheTokensCannotBeSaved() async {
+        defer { resetSharedState() }
+        let storage = makeSession()
+        storage.acceptsNewTokens = false
+        let screen = TokenPairSignInScreen(service: loginService())
+
+        let result = await screen.execute(Credentials(password: "secret"))
+
+        guard case .failure(let error)? = result else { return XCTFail("signing in must not look successful") }
+        XCTAssertEqual(screen.error, error)
+        XCTAssertEqual(screen.failures, [error])
+        XCTAssertFalse(screen.isSuccess)
+        XCTAssertNil(screen.response)
+        XCTAssertFalse(AuthState.shared.isLoggedIn)
+        XCTAssertNil(storage.currentToken)
     }
 }
