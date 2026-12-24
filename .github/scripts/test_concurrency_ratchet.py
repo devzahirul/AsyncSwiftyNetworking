@@ -79,5 +79,25 @@ class RatchetTests(unittest.TestCase):
             self.assertEqual(ratchet.main([log, "--baseline", baseline]), 1)
 
 
+class ColouredLogTests(unittest.TestCase):
+    """Swift 6.4 (Xcode 27) colours its output, with links, even when it's written to a file."""
+
+    LOG = (
+        "/w/Sources/AsyncSwiftyNetworking/Core/TokenStorage.swift:62:24: \x1b[1;33mwarning: \x1b[1;39mstatic property "
+        "'_shared' is not concurrency-safe; this is an error in the Swift 6 language mode\x1b[0;0m "
+        "[#\x1b]8;;https://docs.swift.org/mutable-global-variable\x1b\\MutableGlobalVariable\x1b]8;;\x1b\\]\n"
+    )
+
+    def test_diagnostics_are_found(self):
+        found = ratchet.read_diagnostics(self.LOG)
+        self.assertEqual(list(found), ["Core/TokenStorage.swift"])
+        line, column, message = found["Core/TokenStorage.swift"][0]
+        self.assertEqual((line, column), (62, 24))
+        self.assertNotIn("\x1b", message)
+
+    def test_a_format_it_cannot_read_is_an_error_not_a_clean_result(self):
+        with self.assertRaises(ValueError):
+            ratchet.read_diagnostics("TokenStorage.swift, line 62: this is an error in the Swift 6 language mode\n")
+
 if __name__ == "__main__":
     unittest.main()

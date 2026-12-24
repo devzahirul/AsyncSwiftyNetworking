@@ -1,0 +1,62 @@
+name: Nightly
+
+# The toolchains pull requests don't have room for (#68): GitHub runs at most 5 macOS jobs at a
+# time on this plan, and ci.yml already uses them. ci.yml tests the oldest and newest supported
+# Xcode; this adds the Keychain tests on the oldest, and the release in between.
+#
+# GitHub emails a failed scheduled run to whoever last changed the schedule.
+
+on:
+  schedule:
+    # 02:37 UTC: away from the hour, when scheduled runs queue up.
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  spm:
+    name: Test (Xcode ${{ matrix.xcode }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - xcode: "26.6"
+            runner: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: ${{ matrix.xcode }}
+      - name: Test
+        run: swift test
+
+  ios-tests:
+    name: Test on iOS Simulator (Xcode ${{ matrix.xcode }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - xcode: "16.0"
+            runner: macos-15
+          - xcode: "26.6"
+            runner: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: ${{ matrix.xcode }}
+      - uses: ./.github/actions/ios-tests

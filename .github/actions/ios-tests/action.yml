@@ -1,0 +1,31 @@
+name: iOS Simulator tests
+description: >-
+  Runs the test suite on an iPhone simulator, inside a small host app (Tests/iOSTestHost) so tests
+  get app entitlements; a bare SwiftPM test bundle can't use the Keychain on the simulator.
+  Select an Xcode first.
+
+runs:
+  using: composite
+  steps:
+    - name: Install XcodeGen
+      shell: bash
+      run: brew install xcodegen
+
+    - name: Generate the test host project
+      shell: bash
+      working-directory: Tests/iOSTestHost
+      run: xcodegen generate
+
+    # Booting the simulator early, to overlap it with the build, was measured slower (#73):
+    # xcodebuild waited about 3 minutes for the booting simulator before compiling, and the
+    # compile itself slowed. One `xcodebuild test` builds first and boots after.
+    - name: Test
+      shell: bash
+      run: |
+        set -o pipefail
+        sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+        udid=$(xcrun simctl list devices available --json | python3 .github/scripts/pick_simulator.py "$sdk")
+        xcodebuild test \
+          -project Tests/iOSTestHost/iOSTestHost.xcodeproj \
+          -scheme iOSTestHost \
+          -destination "id=$udid"
