@@ -133,7 +133,8 @@ Every macOS job selects an exact Xcode, because the images' defaults change with
 
 | Xcode | Runner | Used by |
 |---|---|---|
-| 16.0 | `macos-15` | The oldest supported: CI, CodeQL and release checks. iOS Simulator tests nightly |
+| 16.0 | `macos-15` | The oldest supported: CI, CodeQL and release checks |
+| 16.4 | `macos-15` | Nightly iOS Simulator tests: the oldest Xcode whose simulator is on the image |
 | 26.6 | `macos-26` | Nightly |
 | 27.2 | `xcode-27` | The newest release: CI |
 

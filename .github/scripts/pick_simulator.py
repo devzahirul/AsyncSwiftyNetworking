@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Picks the iPhone simulator to test on, and prints its UDID.
 
-Runner images hold simulators for several iOS versions, some newer than the selected Xcode knows.
-This picks the SDK's own version if it's installed, else the closest newer one, else the newest.
+Runner images hold simulators for several iOS versions, but xcodebuild refuses to test at all when
+the simulator matching its SDK isn't installed. So this picks that version, or fails and says so.
 
 usage: xcrun simctl list devices available --json | pick_simulator.py <SDK version>
 """
@@ -23,17 +23,13 @@ def pick(devices, sdk):
         for device in entries if match else []:
             if device["name"].startswith("iPhone"):
                 phones.append((version(match.group(1).replace("-", ".")), device))
-    if not phones:
-        return None
-    versions = sorted({ios for ios, _ in phones})
-    chosen = next((ios for ios in versions if ios >= sdk), versions[-1])
-    return next((ios, device) for ios, device in phones if ios == chosen)
+    return next(((ios, device) for ios, device in phones if ios == sdk), None)
 
 
 def main():
     found = pick(json.load(sys.stdin)["devices"], version(sys.argv[1]))
     if found is None:
-        sys.exit("No available iPhone simulator")
+        sys.exit(f"No iPhone simulator for iOS {sys.argv[1]}, which this Xcode needs. Use an Xcode whose simulator is on the image.")
     ios, device = found
     print(f"Using {device['name']} (iOS {'.'.join(map(str, ios))}) with SDK {sys.argv[1]}", file=sys.stderr)
     print(device["udid"])

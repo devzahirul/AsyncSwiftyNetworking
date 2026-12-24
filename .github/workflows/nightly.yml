@@ -2,7 +2,7 @@ name: Nightly
 
 # The toolchains pull requests don't have room for (#68): GitHub runs at most 5 macOS jobs at a
 # time on this plan, and ci.yml already uses them. ci.yml tests the oldest and newest supported
-# Xcode; this adds the Keychain tests on the oldest, and the release in between.
+# Xcode; this adds the Keychain tests on Xcode 16, and the release in between.
 #
 # GitHub emails a failed scheduled run to whoever last changed the schedule.
 
@@ -48,7 +48,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - xcode: "16.0"
+          # Not 16.0: the image has no simulator for it. 16.4 is the oldest that has one.
+          - xcode: "16.4"
             runner: macos-15
           - xcode: "26.6"
             runner: macos-26
