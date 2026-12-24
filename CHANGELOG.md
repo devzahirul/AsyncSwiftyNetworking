@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-24
+
 ### Fixed
 - `KeychainTokenStorage` and `KeychainExtendedTokenStorage` read the Keychain on every request,
   twice with `withAuth`, blocking one of Swift's few concurrency threads each time. They now read
@@ -321,7 +323,8 @@ requires a `baseUrl`. Everything else is source-compatible, but some defaults ch
 
 See the [tags](https://github.com/devzahirul/AsyncSwiftyNetworking/tags) for earlier releases.
 
-[Unreleased]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.1.0...HEAD
+[Unreleased]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.2.0...HEAD
+[2.2.0]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.1.0...2.2.0
 [2.1.0]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/2.0.0...2.1.0
 [2.0.0]: https://github.com/devzahirul/AsyncSwiftyNetworking/compare/1.0.4...2.0.0
 [1.0.4]: https://github.com/devzahirul/AsyncSwiftyNetworking/releases/tag/1.0.4
