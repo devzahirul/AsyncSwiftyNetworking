@@ -9,6 +9,20 @@ internal struct APIErrorResponse: Decodable, Sendable {
     let details: [String: String]?
     let errors: [String: [String]]?
 
+    private enum CodingKeys: String, CodingKey {
+        case message, code, details, errors
+    }
+
+    /// Reads each field on its own. APIs differ in the types they use (a numeric `code`, a list of
+    /// `errors`), and a field that can't be read mustn't hide the server's message.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        message = try? container.decode(String.self, forKey: .message)
+        code = try? container.decode(String.self, forKey: .code)
+        details = try? container.decode([String: String].self, forKey: .details)
+        errors = try? container.decode([String: [String]].self, forKey: .errors)
+    }
+
     var combinedMessage: String? {
         var parts: [String] = []
 

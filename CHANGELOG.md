@@ -7,6 +7,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- A very large `Retry-After` in a 429 response crashed the app when the error's `userMessage`,
+  `localizedDescription` or `description` was read. (#122)
+- The server's error message was replaced by a general one when another field of the error body had
+  an unexpected type, such as a numeric `code` or a list of `errors`. (#123)
+- A rejected token refresh signed the user out even if another process, such as an app extension,
+  had already saved new tokens. Requests are now retried with those tokens. (#124)
 - `KeychainTokenStorage` and `KeychainExtendedTokenStorage` read the Keychain on every request,
   twice with `withAuth`, blocking one of Swift's few concurrency threads each time. They now read
   it once and share the result between instances. The Keychain is read again before a token

@@ -40,7 +40,8 @@ struct SessionSnapshot: Equatable, Sendable {
 /// - `endSession()` starts a new session. A refresh that is still running is cancelled and its
 ///   tokens are discarded, and requests sent in the old session are never retried (issue #55).
 /// - A rejected refresh calls `onRefreshFailure` once and is remembered, so later 401s fail
-///   without sending the same tokens to the refresh endpoint again. A refresh that fails for a
+///   without sending the same tokens to the refresh endpoint again. If another process replaced
+///   the tokens meanwhile, requests are retried with those instead (issue #124). A refresh that fails for a
 ///   reason that may go away keeps the session (issue #54).
 /// - Refreshed tokens that couldn't be saved are kept in memory and used until a save succeeds.
 ///
@@ -269,10 +270,8 @@ final class RefreshCoordinator: @unchecked Sendable {
         guard job.handler.shouldEndSession(after: error) else {
             return .failed(Self.requestError(for: error))
         }
-        withLock {
-            if job.session == currentSession {
-                rejected = job.replacing
-            }
+        if let resolution = recordRejection(of: job) {
+            return resolution
         }
         // Called once, by the refresh rather than by each waiting request. Requests the app makes
         // here (for example, to a logout endpoint) fail fast on a 401 instead of waiting for this
@@ -281,6 +280,27 @@ final class RefreshCoordinator: @unchecked Sendable {
             await job.handler.onRefreshFailure(error)
         }
         return .sessionExpired
+    }
+
+    /// Remembers that the job's tokens were rejected, or returns what to do instead when they are no
+    /// longer the current ones, so the session must not end.
+    private func recordRejection(of job: Job) -> Resolution? {
+        withLock {
+            // Logged out, or a new login started, since the refresh was rejected.
+            guard job.session == currentSession else {
+                return .noSession
+            }
+            // Another process may have used the refresh token first, which is why ours was
+            // rejected. Then its new tokens are stored: retry with them (issue #124).
+            // A missing token isn't a replacement: the handler may clear the storage itself, and
+            // the app still has to hear that the session ended.
+            (job.storage as? CachingTokenStorage)?.reload()
+            if let current = job.storage.currentToken, current != job.replacing.accessToken {
+                return .retry
+            }
+            rejected = job.replacing
+            return nil
+        }
     }
 
     private func commit(_ tokens: TokenPair, for job: Job) -> Resolution {
