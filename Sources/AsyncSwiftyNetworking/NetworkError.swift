@@ -100,8 +100,8 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         case .retryExhausted(let attempts):
             return "NetworkError.retryExhausted: Request failed after \(attempts) retry attempts."
         case .rateLimited(let retryAfter):
-            if let seconds = retryAfter {
-                return "NetworkError.rateLimited: Retry after \(Int(seconds)) seconds."
+            if let seconds = Self.wholeSeconds(retryAfter) {
+                return "NetworkError.rateLimited: Retry after \(seconds) seconds."
             }
             return "NetworkError.rateLimited: Please try again later."
         case .unauthorized:
@@ -140,8 +140,8 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         case .retryExhausted(let attempts):
             return "Request failed after \(attempts) retry attempts."
         case .rateLimited(let retryAfter):
-            if let seconds = retryAfter {
-                return "Rate limited. Please retry after \(Int(seconds)) seconds."
+            if let seconds = Self.wholeSeconds(retryAfter) {
+                return "Rate limited. Please retry after \(seconds) seconds."
             }
             return "Rate limited. Please try again later."
         case .unauthorized:
@@ -229,6 +229,15 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         }
     }
 
+    /// The seconds to show for a `rateLimited` wait, or `nil` if it can't be shown. A server can send
+    /// any number, and `Int(_:)` crashes on one that is too large, infinite or not a number.
+    private static func wholeSeconds(_ retryAfter: TimeInterval?) -> Int? {
+        guard let retryAfter, let seconds = Int(exactly: retryAfter.rounded(.towardZero)), seconds >= 0 else {
+            return nil
+        }
+        return seconds
+    }
+
     // MARK: - User-Friendly Messages
 
     /// A user-friendly message suitable for display in UI
@@ -266,8 +275,8 @@ public enum NetworkError: Error, Equatable, Sendable, LocalizedError, CustomStri
         case .retryExhausted:
             return "The request failed after multiple attempts. Please try again later."
         case .rateLimited(let retryAfter):
-            if let seconds = retryAfter {
-                return "Too many requests. Please wait \(Int(seconds)) seconds."
+            if let seconds = Self.wholeSeconds(retryAfter) {
+                return "Too many requests. Please wait \(seconds) seconds."
             }
             return "Too many requests. Please wait a moment before trying again."
         case .unauthorized:
