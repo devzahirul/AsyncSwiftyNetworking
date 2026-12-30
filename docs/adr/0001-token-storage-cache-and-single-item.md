@@ -1,7 +1,7 @@
 # 1. Cache Keychain tokens, and keep both tokens in one item
 
 - Status: accepted
-- Issues: #61, #62
+- Issues: #61, #62, #125
 
 ## Context
 
@@ -31,6 +31,8 @@ left the previous user's in place.
    written.
 5. **`withAuth` installs only `RefreshTokenInterceptor`**, which already attaches the token.
 6. **A new login never keeps an old refresh token**, and a login whose tokens can't be saved fails.
+7. **One refresh coordinator per item too** (#125). Storage objects that share a cache share
+   refreshes and sessions. The access group is part of the key, because it makes another item.
 
 ## Alternatives
 

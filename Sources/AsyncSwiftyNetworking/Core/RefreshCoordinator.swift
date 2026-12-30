@@ -34,9 +34,10 @@ struct SessionSnapshot: Equatable, Sendable {
 // MARK: - Refresh Coordinator
 
 /// Coordinates token refreshes for one token storage, across every interceptor and client
-/// that uses it.
+/// that uses it. Storage objects for the same Keychain item share a coordinator.
 ///
-/// - One refresh runs at a time. Requests that get a 401 meanwhile wait for it.
+/// - One refresh runs at a time. Requests that get a 401 meanwhile wait for it. A request that is
+///   cancelled stops waiting, and the refresh goes on (issue #126).
 /// - `endSession()` starts a new session. A refresh that is still running is cancelled and its
 ///   tokens are discarded, and requests sent in the old session are never retried (issue #55).
 /// - A rejected refresh calls `onRefreshFailure` once and is remembered, so later 401s fail
@@ -58,6 +59,8 @@ final class RefreshCoordinator: @unchecked Sendable {
         case sessionExpired
         /// The refresh failed in a way that may go away, such as a timeout. Fail with this error.
         case failed(Error)
+        /// The request was cancelled while it waited. The refresh goes on for the others.
+        case cancelled
     }
 
     /// One refresh: what it replaces, and who to ask.
@@ -167,7 +170,9 @@ final class RefreshCoordinator: @unchecked Sendable {
             case .resolved(let resolution):
                 return resolution
             case .wait(let refresh):
-                return await refresh.value
+                // A cancelled request stops waiting. The refresh goes on: other requests need it, and
+                // the server may already have replaced the refresh token.
+                return await refresh.valueUnlessCancelled() ?? .cancelled
             case .readAgain:
                 // Another process may have replaced the tokens. Refreshing with a stale refresh
                 // token could end the session, so check first.
