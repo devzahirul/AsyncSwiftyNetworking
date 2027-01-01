@@ -22,6 +22,7 @@ let users: [User] = try await client.send(.get("/users"))
 
 - [Features](#features)
 - [Installation](#installation)
+- [Example app](#example-app)
 - [Quick start](#quick-start)
 - [Endpoints and requests](#endpoints-and-requests)
 - [Authentication](#authentication)
@@ -64,6 +65,14 @@ dependencies: [
 Then add `"AsyncSwiftyNetworking"` to your target's dependencies. In Xcode, choose **File › Add Package Dependencies…** and paste the URL.
 
 **Requirements:** Swift 5.9+, iOS 15, macOS 12, tvOS 15, watchOS 8 or visionOS 1. Tested on Xcode 16.0, 26.6 and 27.2.
+
+## Example app
+
+[`Examples/SwiftUIExample`](Examples/SwiftUIExample) is a small movie browser built with this package. It runs as it is, with no account or token: demo data answers the requests, and everything else goes through the real client.
+
+| Paged list | Search | Detail, in Dark Mode | No connection |
+|---|---|---|---|
+| <img src="docs/images/example-movies.png" width="200" alt="A grid of movies with posters, years and ratings"> | <img src="docs/images/example-search.png" width="200" alt="Two search results for the word harbor"> | <img src="docs/images/example-detail.png" width="200" alt="A movie's poster, rating, length, genres and overview"> | <img src="docs/images/example-offline.png" width="200" alt="An error message with a Try Again button"> |
 
 ## Quick start
 
@@ -455,7 +464,7 @@ See the [changelog](CHANGELOG.md) for every change.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the release steps. In short:
 - Every pull request runs CI: SwiftPM tests on macOS (also under Thread Sanitizer), the full
-  suite on the iOS Simulator, builds for every platform and the example app, SwiftLint in strict
+  suite on the iOS Simulator, builds for every platform, UI tests of the example app, SwiftLint in strict
   mode, and actionlint.
 - CI requires 100% line coverage of in-scope code. Out-of-scope code is listed, each with a
   reason, in `.github/coverage/exclusions.txt`.

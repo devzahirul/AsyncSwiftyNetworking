@@ -1,16 +1,19 @@
 import SwiftUI
-import AsyncSwiftyNetworking
 
 @main
 struct SwiftUIExampleApp: App {
+    @StateObject private var source: DataSource
+    @StateObject private var favorites = FavoritesStore()
 
     init() {
-        AppDI.configure()
+        _source = StateObject(wrappedValue: AppDI.configure())
     }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environmentObject(source)
+                .environmentObject(favorites)
         }
     }
 }

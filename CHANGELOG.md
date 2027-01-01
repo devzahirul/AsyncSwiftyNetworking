@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The example app was rebuilt. It runs on bundled demo data without a TMDB account, has working
+  search, paging, favorites and error states, and keeps an optional TMDB token in the Keychain.
+
 ## [2.2.0] - 2026-12-24
 
 ### Fixed

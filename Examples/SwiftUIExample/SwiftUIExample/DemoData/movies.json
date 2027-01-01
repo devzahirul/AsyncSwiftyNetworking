@@ -1,0 +1,338 @@
+[
+  {
+    "id": 101,
+    "title": "The Glass Harbor",
+    "release_date": "2031-03-14",
+    "vote_average": 8.4,
+    "vote_count": 1200,
+    "runtime": 128,
+    "genre_ids": [
+      9648,
+      18
+    ],
+    "genres": [
+      {
+        "id": 9648,
+        "name": "Mystery"
+      },
+      {
+        "id": 18,
+        "name": "Drama"
+      }
+    ],
+    "tagline": "Every tide leaves something behind.",
+    "overview": "When the sea draws back further than anyone can remember, a retired harbor pilot finds a door in the bay floor, and a key she lost forty years ago."
+  },
+  {
+    "id": 102,
+    "title": "Paper Satellites",
+    "release_date": "2030-07-19",
+    "vote_average": 8.1,
+    "vote_count": 1517,
+    "runtime": 104,
+    "genre_ids": [
+      878,
+      12
+    ],
+    "genres": [
+      {
+        "id": 878,
+        "name": "Science Fiction"
+      },
+      {
+        "id": 12,
+        "name": "Adventure"
+      }
+    ],
+    "tagline": "They folded it. It flew.",
+    "overview": "Three friends in a mountain village build a satellite out of recycled paper. It works, and now a space agency wants to know what it's transmitting."
+  },
+  {
+    "id": 103,
+    "title": "Midnight at the Botanist's",
+    "release_date": "2029-10-04",
+    "vote_average": 7.6,
+    "vote_count": 1834,
+    "runtime": 117,
+    "genre_ids": [
+      14,
+      10749
+    ],
+    "genres": [
+      {
+        "id": 14,
+        "name": "Fantasy"
+      },
+      {
+        "id": 10749,
+        "name": "Romance"
+      }
+    ],
+    "tagline": "Some things only bloom in the dark.",
+    "overview": "A night-shift gardener discovers that one greenhouse keeps yesterday's weather, and that somebody else has been watering it."
+  },
+  {
+    "id": 104,
+    "title": "Low Orbit Lullaby",
+    "release_date": "2031-05-23",
+    "vote_average": 7.9,
+    "vote_count": 2151,
+    "runtime": 96,
+    "genre_ids": [
+      16,
+      10402
+    ],
+    "genres": [
+      {
+        "id": 16,
+        "name": "Animation"
+      },
+      {
+        "id": 10402,
+        "name": "Music"
+      }
+    ],
+    "tagline": "Sing it home.",
+    "overview": "A cleaning robot on an empty space station learns one song, and uses it to guide a lost supply ship back to Earth."
+  },
+  {
+    "id": 105,
+    "title": "The Last Lighthouse Radio",
+    "release_date": "2028-11-15",
+    "vote_average": 8.7,
+    "vote_count": 2468,
+    "runtime": 122,
+    "genre_ids": [
+      18,
+      9648
+    ],
+    "genres": [
+      {
+        "id": 18,
+        "name": "Drama"
+      },
+      {
+        "id": 9648,
+        "name": "Mystery"
+      }
+    ],
+    "tagline": "Is anyone still listening?",
+    "overview": "A radio host broadcasts to nobody from a decommissioned lighthouse until one winter night, when a caller answers from a ship that was never built."
+  },
+  {
+    "id": 106,
+    "title": "Copper Canyon Run",
+    "release_date": "2030-02-08",
+    "vote_average": 7.2,
+    "vote_count": 2785,
+    "runtime": 109,
+    "genre_ids": [
+      28,
+      12
+    ],
+    "genres": [
+      {
+        "id": 28,
+        "name": "Action"
+      },
+      {
+        "id": 12,
+        "name": "Adventure"
+      }
+    ],
+    "tagline": "One road. No brakes.",
+    "overview": "A courier has nine hours to drive a truck of medicine through a canyon that a storm is closing behind her."
+  },
+  {
+    "id": 107,
+    "title": "Seventeen Umbrellas",
+    "release_date": "2029-04-27",
+    "vote_average": 7.4,
+    "vote_count": 3102,
+    "runtime": 99,
+    "genre_ids": [
+      35,
+      10749
+    ],
+    "genres": [
+      {
+        "id": 35,
+        "name": "Comedy"
+      },
+      {
+        "id": 10749,
+        "name": "Romance"
+      }
+    ],
+    "tagline": "Forecast: complicated.",
+    "overview": "Seventeen strangers pick up the wrong umbrella on the same rainy morning. By evening, they're all looking for each other."
+  },
+  {
+    "id": 108,
+    "title": "The Cartographer's Daughter",
+    "release_date": "2028-08-30",
+    "vote_average": 8.0,
+    "vote_count": 3419,
+    "runtime": 134,
+    "genre_ids": [
+      12,
+      14
+    ],
+    "genres": [
+      {
+        "id": 12,
+        "name": "Adventure"
+      },
+      {
+        "id": 14,
+        "name": "Fantasy"
+      }
+    ],
+    "tagline": "The map was never finished.",
+    "overview": "A young mapmaker follows her father's unfinished chart to an island that moves a little every time it's drawn."
+  },
+  {
+    "id": 109,
+    "title": "Quiet Machines",
+    "release_date": "2031-01-17",
+    "vote_average": 7.8,
+    "vote_count": 3736,
+    "runtime": 111,
+    "genre_ids": [
+      53,
+      878
+    ],
+    "genres": [
+      {
+        "id": 53,
+        "name": "Thriller"
+      },
+      {
+        "id": 878,
+        "name": "Science Fiction"
+      }
+    ],
+    "tagline": "They stopped making noise.",
+    "overview": "An acoustic engineer notices that every machine in the city has gone silent, and that they all went silent in the same order."
+  },
+  {
+    "id": 110,
+    "title": "Borrowed Thunder",
+    "release_date": "2027-09-12",
+    "vote_average": 7.1,
+    "vote_count": 4053,
+    "runtime": 102,
+    "genre_ids": [
+      10402,
+      18
+    ],
+    "genres": [
+      {
+        "id": 10402,
+        "name": "Music"
+      },
+      {
+        "id": 18,
+        "name": "Drama"
+      }
+    ],
+    "tagline": "Play it like the storm.",
+    "overview": "A drummer who is losing his hearing joins a band that rehearses only during thunderstorms."
+  },
+  {
+    "id": 111,
+    "title": "Harbor Street Bakery",
+    "release_date": "2030-12-03",
+    "vote_average": 7.5,
+    "vote_count": 4370,
+    "runtime": 94,
+    "genre_ids": [
+      35,
+      18
+    ],
+    "genres": [
+      {
+        "id": 35,
+        "name": "Comedy"
+      },
+      {
+        "id": 18,
+        "name": "Drama"
+      }
+    ],
+    "tagline": "Open early. Closing never.",
+    "overview": "Two rival bakers inherit one oven and have a month to make a cake that neither can make alone."
+  },
+  {
+    "id": 112,
+    "title": "The Orchard Protocol",
+    "release_date": "2029-06-21",
+    "vote_average": 7.7,
+    "vote_count": 4687,
+    "runtime": 118,
+    "genre_ids": [
+      53,
+      9648
+    ],
+    "genres": [
+      {
+        "id": 53,
+        "name": "Thriller"
+      },
+      {
+        "id": 9648,
+        "name": "Mystery"
+      }
+    ],
+    "tagline": "Count the trees.",
+    "overview": "A satellite analyst finds an orchard that appears in every photograph of a different country."
+  },
+  {
+    "id": 113,
+    "title": "Marble and Mercury",
+    "release_date": "2028-05-05",
+    "vote_average": 7.3,
+    "vote_count": 5004,
+    "runtime": 107,
+    "genre_ids": [
+      14,
+      28
+    ],
+    "genres": [
+      {
+        "id": 14,
+        "name": "Fantasy"
+      },
+      {
+        "id": 28,
+        "name": "Action"
+      }
+    ],
+    "tagline": "The statues remember.",
+    "overview": "When the museum's statues start to move at night, its newest guard must find out what they're running from."
+  },
+  {
+    "id": 114,
+    "title": "A Field Guide to Falling Stars",
+    "release_date": "2031-08-09",
+    "vote_average": 8.2,
+    "vote_count": 5321,
+    "runtime": 113,
+    "genre_ids": [
+      10749,
+      878
+    ],
+    "genres": [
+      {
+        "id": 10749,
+        "name": "Romance"
+      },
+      {
+        "id": 878,
+        "name": "Science Fiction"
+      }
+    ],
+    "tagline": "Make more than one wish.",
+    "overview": "Two amateur astronomers on opposite sides of the world find the same comet, and argue about its name for thirty years."
+  }
+]
