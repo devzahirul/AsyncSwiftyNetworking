@@ -55,6 +55,10 @@ public final class KeychainExtendedTokenStorage: ExtendedTokenStorage, CachingTo
         "token_pair.\(access.utf8.count).\(access).\(refresh)"
     }
 
+    var tokenItem: TokenItem {
+        TokenItem(cache: cache, accessGroup: nil)
+    }
+
     public var currentToken: String? {
         cache.tokens(in: nil, load: load).accessToken
     }

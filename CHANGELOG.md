@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Clients whose storage objects used the same Keychain item refreshed separately, so the same
+  refresh token could be sent twice. They now share one refresh, and ending the session through one
+  storage object applies to all of them. (#125)
+- Cancelling a request that was waiting for a token refresh didn't end it until the refresh finished.
+  It now throws `CancellationError` at once, and the refresh goes on for other requests. (#126)
+- With `withAuth`, a request to a host that doesn't get the access token was sent twice when it got a
+  401, even a POST. It's now sent once. (#127)
+
 ## [2.2.0] - 2026-12-24
 
 ### Fixed

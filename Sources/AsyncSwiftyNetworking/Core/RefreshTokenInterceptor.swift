@@ -69,8 +69,10 @@ public struct TokenPair: Sendable, Equatable {
 /// An interceptor that automatically handles 401 Unauthorized responses
 /// by refreshing the access token and retrying the request.
 ///
-/// - One refresh at a time, shared by every client that uses the same token storage; other
-///   requests that get a 401 meanwhile wait for it.
+/// - One refresh at a time, shared by every client that uses the same token storage or Keychain
+///   item; other requests that get a 401 meanwhile wait for it. Cancelling one ends its wait, not
+///   the refresh.
+/// - A 401 from a host that isn't allowed to get the token is reported as it is.
 /// - A 401 for a token that has already been replaced retries with the new token instead of
 ///   refreshing again (important for servers that rotate refresh tokens).
 /// - A rejected refresh calls `onRefreshFailure` once, and the same tokens aren't sent to the
@@ -103,7 +105,7 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
     private let allowedHosts: Set<String>?
 
     /// Coordinates refreshes so only one runs at a time. Shared by every interceptor that uses
-    /// the same token storage, so separate clients (for example, one per DI resolve) still
+    /// the same token storage or Keychain item, so separate clients (for example, one per DI resolve) still
     /// refresh only once.
     private let coordinator: RefreshCoordinator
 
@@ -242,10 +244,16 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
         if response.statusCode == 401, request.value(forHTTPHeaderField: Self.refreshRetryHeader) == "true" {
             return data
         }
+        let sentToken = Self.sentToken(in: request)
+        // The request had no token because it goes to a host that must not get one. A retry would
+        // be the same request, and could repeat a POST (#127).
+        if case .known(nil) = sentToken, !AuthInterceptor.mayAttachToken(to: request, allowedHosts: allowedHosts) {
+            return data
+        }
         return try await handle(
             response,
             data: data,
-            sentToken: Self.sentToken(in: request),
+            sentToken: sentToken,
             session: request.value(forHTTPHeaderField: Self.sessionHeader).flatMap(UInt64.init)
         )
     }
@@ -282,6 +290,8 @@ public final class RefreshTokenInterceptor: RequestInterceptor, ResponseIntercep
             throw NetworkError.unauthorized
         case .failed(let error):
             throw error
+        case .cancelled:
+            throw CancellationError()
         }
     }
 
