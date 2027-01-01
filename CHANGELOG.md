@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 - With `withAuth`, a request to a host that doesn't get the access token was sent twice when it got a
   401, even a POST. It's now sent once. (#127)
 
+### Changed
+- The example app was rebuilt. It runs on bundled demo data without a TMDB account, has working
+  search, paging, favorites and error states, and keeps an optional TMDB token in the Keychain.
+
 ## [2.2.0] - 2026-12-24
 
 ### Fixed

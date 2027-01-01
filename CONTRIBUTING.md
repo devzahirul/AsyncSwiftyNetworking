@@ -113,7 +113,7 @@ CI runs on pull requests and on pushes to `main`. A push to another branch runs 
 | Tests with Thread Sanitizer | Newest Xcode |
 | Builds for iOS, tvOS, watchOS and visionOS | Newest Xcode, one job |
 | Tests on the iOS Simulator, in a host app so Keychain tests run | Newest Xcode |
-| The example app | Newest Xcode |
+| UI tests of the example app, on the iOS Simulator | Newest Xcode |
 | SwiftLint (official image) and actionlint | Linux |
 | Secret scan (gitleaks) of the commits the change adds | Linux |
 
@@ -126,6 +126,16 @@ fixing in the code.
 
 The workflows pin every action to a full commit SHA, with the version in a comment. Dependabot
 proposes updates weekly; review them like any other change.
+
+### Example app
+
+`Examples/SwiftUIExample` runs on bundled demo data. Its Xcode project is generated from `project.yml`
+with [XcodeGen](https://github.com/yonaskolb/XcodeGen) and committed: run `xcodegen generate` there
+after adding, removing or renaming files.
+
+The UI tests take the screenshots in `README.md`. When the app's look changes, download
+**example-app-screenshots** from the CI run and copy the images to `docs/images/`, each with an
+`example-` prefix.
 
 ### Xcode versions
 
