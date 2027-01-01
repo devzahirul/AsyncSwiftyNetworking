@@ -1,0 +1,74 @@
+# Temporary: runs the example app to take README screenshots. Never merge this branch.
+name: Temporary screenshots
+on:
+  push:
+    branches: [tmp/example-screenshots]
+permissions:
+  contents: read
+jobs:
+  example-app:
+    # Launches the app on a simulator and uses it, on its bundled demo data. The screenshots it
+    # takes are the ones in README.md; see "Example app" in CONTRIBUTING.md to update them.
+    name: Run example app (Xcode 27.2, macOS 27)
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/select-xcode
+        with:
+          version: "27.2"
+
+      - name: Pick a simulator
+        run: |
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          udid=$(xcrun simctl list devices available --json | python3 .github/scripts/pick_simulator.py "$sdk")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: Examples/SwiftUIExample
+        run: |
+          xcodebuild build-for-testing \
+            -project SwiftUIExample.xcodeproj \
+            -scheme SwiftUIExample \
+            -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/example"
+
+      - name: Run the UI tests
+        working-directory: Examples/SwiftUIExample
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          # The same status bar in every screenshot.
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --cellularBars 4 --wifiBars 3
+          xcodebuild test-without-building \
+            -project SwiftUIExample.xcodeproj \
+            -scheme SwiftUIExample \
+            -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/example" \
+            -resultBundlePath "$RUNNER_TEMP/example.xcresult"
+
+      - name: Collect the screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/example.xcresult" --output-path "$RUNNER_TEMP/attachments"
+          python3 .github/scripts/name_screenshots.py "$RUNNER_TEMP/attachments" "$RUNNER_TEMP/screenshots"
+          # Small enough for a README.
+          sips --resampleWidth 600 "$RUNNER_TEMP"/screenshots/*.png
+
+      - name: Upload the screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: example-app-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Print the screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          for file in "$RUNNER_TEMP"/screenshots/*.png; do
+            echo "BEGIN-IMAGE $(basename "$file")"
+            base64 -b 200 -i "$file"
+            echo "END-IMAGE"
+          done
