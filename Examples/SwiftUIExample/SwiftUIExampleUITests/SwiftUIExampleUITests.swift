@@ -7,7 +7,6 @@ final class SwiftUIExampleUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = .light
     }
 
     func testBrowseSearchAndOpenAMovie() {
@@ -28,8 +27,6 @@ final class SwiftUIExampleUITests: XCTestCase {
 
     func testFavoriteAMovie() {
         let app = launch()
-        // Once the app is running: set before the launch, it had no effect.
-        XCUIDevice.shared.appearance = .dark
         card("The Glass Harbor", in: app).waitAndTap()
         XCTAssertTrue(app.staticTexts["Overview"].waitForExistence(timeout: 10))
 
