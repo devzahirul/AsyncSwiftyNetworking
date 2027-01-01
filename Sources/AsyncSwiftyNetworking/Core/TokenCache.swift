@@ -30,8 +30,17 @@ protocol SecureItem: Sendable {
 
 // MARK: - Caching Token Storage
 
+/// The Keychain item a storage uses. Storages with the same cache and access group use one item.
+struct TokenItem {
+    let cache: TokenCache
+    let accessGroup: String?
+}
+
 /// A storage that remembers what it read, and can be told to read again.
 protocol CachingTokenStorage: TokenStorage {
+    /// The item the tokens are in, which other storage objects may use too.
+    var tokenItem: TokenItem { get }
+
     /// Forgets the cached tokens, so the next read goes to the underlying storage.
     func reload()
 }

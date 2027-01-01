@@ -43,6 +43,10 @@ public final class KeychainTokenStorage: TokenStorage, CachingTokenStorage, @unc
         self.cache = TokenCacheRegistry.shared.cache(service: service, account: account)
     }
 
+    var tokenItem: TokenItem {
+        TokenItem(cache: cache, accessGroup: accessGroup)
+    }
+
     /// The `OSStatus` of this instance's most recent Keychain call if it failed, or `nil` if it
     /// succeeded. `errSecInteractionNotAllowed` means the Keychain was locked.
     public var lastFailureStatus: OSStatus? {
