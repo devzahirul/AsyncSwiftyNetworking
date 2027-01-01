@@ -27,8 +27,9 @@ final class SwiftUIExampleUITests: XCTestCase {
     }
 
     func testFavoriteAMovie() {
-        XCUIDevice.shared.appearance = .dark
         let app = launch()
+        // Once the app is running: set before the launch, it had no effect.
+        XCUIDevice.shared.appearance = .dark
         card("The Glass Harbor", in: app).waitAndTap()
         XCTAssertTrue(app.staticTexts["Overview"].waitForExistence(timeout: 10))
 
@@ -52,7 +53,9 @@ final class SwiftUIExampleUITests: XCTestCase {
         let app = launch()
         app.tabBars.buttons["Settings"].waitAndTap()
 
-        XCTAssertTrue(app.staticTexts["Demo data"].waitForExistence(timeout: 5))
+        // This switch is only there for the demo data.
+        XCTAssertTrue(app.switches["Simulate No Connection"].waitForExistence(timeout: 5))
+        takeScreenshot("settings")
         XCTAssertFalse(app.buttons["Use TMDB"].isEnabled, "there's no token to save yet")
     }
 
